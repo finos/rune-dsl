@@ -1,0 +1,8 @@
+namespace test.cases
+
+synonym source S extends FpML_5_10
+{
+    Foo:
+        + bar
+            [value "x"]
+}

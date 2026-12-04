@@ -1,0 +1,11 @@
+namespace test.cases
+
+func F:
+    inputs:
+        a int (1..1)
+        b int (1..1)
+        c int (1..1)
+        x Foo (1..1)
+    output:
+        r int (1..1)
+    set r: a switch 1 then b, -2 then c, default a

@@ -1,0 +1,6 @@
+namespace test.cases
+
+type Foo:
+    ingest string (1..1)
+    enrich string (1..1)
+    projection int (0..1)

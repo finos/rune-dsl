@@ -35,9 +35,20 @@ Several source roots are **generated and git-ignored**; never edit files under t
 
 The grammar lives at `rune-lang/src/main/java/com/regnosys/rosetta/Rosetta.xtext`. It is processed by the MWE2 workflow `GenerateRosetta.mwe2`, which runs automatically in Maven's `generate-sources` phase. After changing the grammar you must rebuild (`mvn -pl rune-lang generate-sources` or a full build) to regenerate the parser and EMF classes.
 
+### The ANTLR4 grammar in rune-antlr4
+
+`rune-antlr4` holds an ANTLR4 grammar that follows `Rosetta.xtext`, which stays the source of truth. When you change `Rosetta.xtext`, make the same change in `rune-antlr4/src/main/antlr4/com/regnosys/rosetta/antlr4/RosettaLexer.g4` (keywords) and `RosettaParser.g4` (rules), with no actions. Add a case under `rune-antlr4/equivalence/cases/`, or in `ExpressionShapeTest` for an operator. Then run:
+
+```bash
+mvn -pl rune-antlr4 -am test
+```
+
+`EquivalenceTest` fails when the two parsers disagree on a case or on a `.rosetta` file of this repository, and its message says what to port. The steps, the mapping from Xtext to ANTLR4 and a checklist are in `rune-antlr4/MAINTAINING.md`.
+
 ## Module layout
 
 - **rune-lang** (artifact `rune-lang`, "Rune DSL SDK") — the core. Grammar, EMF model, plus the meat of the language under `com.regnosys.rosetta`: `validation` (model validators), `scoping` (name resolution), `types` (type system / type inference), `generator/java` (the Java code generator — `object`, `function`, `expression`, `condition`, `enums`, `reports`, etc.), `formatting2` (the auto-formatter), `parsing`, `serialization`, `derivedstate`, `interpreter`.
+- **rune-antlr4**: an ANTLR4 grammar that follows `Rosetta.xtext`, and a test that compares the two parsers; see the section above.
 - **rune-runtime** — runtime library the generated Java depends on at execution time.
 - **rune-testing** — shared test utilities/fixtures for model and generator tests.
 - **rune-integration-tests** — where the bulk of tests live (grammar parsing, validation, code generation regression, formatting). Test models/expectations sit under `src/test/resources/` (e.g. `generation-regression-tests/`).
