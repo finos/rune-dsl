@@ -1,0 +1,26 @@
+namespace example.breakdown
+
+type Party:
+    partyId string (1..1)
+    role string (0..1)
+
+type Trade:
+    party Party (0..*)
+    tradeDate date (1..1)
+
+func ReportingPartyId: <"The id of the party with the reporting role.">
+    inputs:
+        trade Trade (1..1)
+    output:
+        result string (0..1)
+    alias reportingParty:
+        trade -> party
+            filter item -> role = "reporting"
+            then only-element
+    set result:
+        reportingParty -> partyId
+
+reporting rule FirstPartyRole from Trade: <"Role of the first party">
+    extract party
+        then first
+        then extract item -> role

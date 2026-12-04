@@ -1,0 +1,4 @@
+namespace test.cases
+
+type Foo:
+    bar string

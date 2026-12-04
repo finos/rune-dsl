@@ -1,0 +1,120 @@
+{
+ "files": 1,
+ "skipped": [],
+ "entries": {
+  "example.breakdown.FirstPartyRole": {
+   "kind": "reporting rule",
+   "file": "trade.rosetta",
+   "line": 23,
+   "reads": [
+    "role"
+   ],
+   "expressions": [
+    {
+     "name": "rule",
+     "line": 24,
+     "steps": [
+      {
+       "step": 1,
+       "kind": "extract",
+       "text": "extract party",
+       "reads": []
+      },
+      {
+       "step": 2,
+       "kind": "then",
+       "text": "first",
+       "reads": []
+      },
+      {
+       "step": 3,
+       "kind": "then",
+       "text": "extract item -> role",
+       "reads": [
+        "role"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "example.breakdown.ReportingPartyId": {
+   "kind": "function",
+   "file": "trade.rosetta",
+   "line": 11,
+   "reads": [
+    "party",
+    "partyId",
+    "role"
+   ],
+   "expressions": [
+    {
+     "name": "alias reportingParty",
+     "line": 17,
+     "steps": [
+      {
+       "step": 1,
+       "kind": "input",
+       "text": "trade",
+       "reads": []
+      },
+      {
+       "step": 2,
+       "kind": "->",
+       "text": "party",
+       "reads": [
+        "party"
+       ]
+      },
+      {
+       "step": 3,
+       "kind": "filter",
+       "text": "filter item -> role = \"reporting\"",
+       "reads": [
+        "role"
+       ]
+      },
+      {
+       "step": 4,
+       "kind": "then",
+       "text": "only-element",
+       "reads": []
+      }
+     ]
+    },
+    {
+     "name": "set result",
+     "line": 21,
+     "steps": [
+      {
+       "step": 1,
+       "kind": "input",
+       "text": "reportingParty",
+       "reads": []
+      },
+      {
+       "step": 2,
+       "kind": "->",
+       "text": "partyId",
+       "reads": [
+        "partyId"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "readBy": {
+  "party": [
+   "example.breakdown.ReportingPartyId"
+  ],
+  "partyId": [
+   "example.breakdown.ReportingPartyId"
+  ],
+  "role": [
+   "example.breakdown.FirstPartyRole",
+   "example.breakdown.ReportingPartyId"
+  ]
+ }
+}

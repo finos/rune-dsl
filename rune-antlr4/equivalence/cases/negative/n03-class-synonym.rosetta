@@ -1,0 +1,5 @@
+namespace test.cases
+
+type Foo:
+    [synonym FpML_5_10 value "Foo"]
+    bar string (1..1)

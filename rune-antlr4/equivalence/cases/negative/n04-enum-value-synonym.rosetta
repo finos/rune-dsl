@@ -1,0 +1,5 @@
+namespace test.cases
+
+enum E:
+    A
+        [synonym FpML_5_10 value "a"]

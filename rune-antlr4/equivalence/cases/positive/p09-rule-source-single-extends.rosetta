@@ -1,0 +1,8 @@
+namespace test.cases
+
+rule source S extends T {
+    Foo:
+        + bar
+            [ruleReference R]
+        - baz
+}
