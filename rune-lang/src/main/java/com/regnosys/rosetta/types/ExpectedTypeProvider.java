@@ -74,13 +74,13 @@ public interface ExpectedTypeProvider {
                     return typeProvider.getRTypeOfSymbol(op.getAssignRoot());
                 }
                 List<Segment> path = op.pathAsSegmentList();
-                return typeProvider.getRTypeOfFeature(path.get(path.size() - 1).getFeature(), null);
+                return typeProvider.getRTypeOfFeature(path.getLast().getFeature(), null);
             } else if (CONSTRUCTOR_KEY_VALUE_PAIR__VALUE.equals(reference) && owner instanceof ConstructorKeyValuePair pair) {
                 return typeProvider.getRTypeOfFeature(pair.getKey(), null);
             } else if (WITH_META_ENTRY__VALUE.equals(reference) && owner instanceof WithMetaEntry entry) {
                 return typeProvider.getRTypeOfFeature(entry.getKey(), reference);
-            } else if (owner instanceof RosettaExpression) {
-                return this.expressionSwitch.doSwitch((RosettaExpression) owner, reference, index);
+            } else if (owner instanceof RosettaExpression expression) {
+                return this.expressionSwitch.doSwitch(expression, reference, index);
             } else if (INLINE_FUNCTION__BODY.equals(reference)) {
                 EObject operation = owner.eContainer();
                 if (operation instanceof ReduceOperation) {
@@ -331,6 +331,11 @@ public interface ExpectedTypeProvider {
             }
 
             @Override
+            protected RMetaAnnotatedType caseAsOperation(AsOperation expr, Context context) {
+                return null;
+            }
+
+            @Override
             protected RMetaAnnotatedType caseChoiceOperation(ChoiceOperation expr, Context context) {
                 return null;
             }
@@ -542,6 +547,9 @@ public interface ExpectedTypeProvider {
                             .collect(Collectors.toSet());
 
                     RMetaAnnotatedType expectedType = getExpectedTypeFromContainer(expr);
+                    if (expectedType == null || expectedType.equals(builtins.NOTHING_WITH_ANY_META)) {
+                        return expectedType;
+                    }
                     List<RMetaAttribute> metaAttributes = expectedType.getMetaAttributes()
                             .stream()
                             .filter(a -> !withMetaKeys.contains(a.getName()))

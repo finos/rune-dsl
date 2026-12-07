@@ -9,6 +9,7 @@ import org.eclipse.xtext.EcoreUtil2;
 
 import com.regnosys.rosetta.generator.java.types.JavaTypeTranslator;
 import com.regnosys.rosetta.rosetta.RosettaRule;
+import com.regnosys.rosetta.rosetta.expression.AsKeyOperation;
 import com.regnosys.rosetta.rosetta.expression.RosettaDeepFeatureCall;
 import com.regnosys.rosetta.rosetta.expression.RosettaExpression;
 import com.regnosys.rosetta.rosetta.expression.RosettaSymbolReference;
@@ -17,6 +18,7 @@ import com.regnosys.rosetta.types.RChoiceType;
 import com.regnosys.rosetta.types.RDataType;
 import com.regnosys.rosetta.types.RObjectFactory;
 import com.regnosys.rosetta.types.RosettaTypeProvider;
+import com.regnosys.rosetta.types.TypeSystem;
 import com.rosetta.util.types.JavaClass;
 
 import jakarta.inject.Inject;
@@ -31,6 +33,8 @@ public class JavaDependencyProvider {
 	private RosettaTypeProvider typeProvider;
 	@Inject
 	private JavaTypeTranslator typeTranslator;
+	@Inject
+	private TypeSystem typeSystem;
 
 	private void javaDependencies(RosettaExpression expression, Set<JavaClass<?>> result, Set<RosettaExpression> visited) {
 		if (visited.add(expression)) {
@@ -42,21 +46,26 @@ public class JavaDependencyProvider {
 			var deepFeatureCalls = EcoreUtil2.eAllOfType(expression, RosettaDeepFeatureCall.class);
 
 			rosettaSymbols.stream()
-				.filter(s -> s instanceof Function)
-				.map(s -> rTypeBuilderFactory.buildRFunction((Function)s))
+				.filter(Function.class::isInstance)
+				.map(s -> rTypeBuilderFactory.buildRFunction((Function) s))
 				.map(typeTranslator::toFunctionJavaClass)
 				.forEach(result::add);
 			rosettaSymbols.stream()
-				.filter(s -> s instanceof RosettaRule)
-				.map(s -> rTypeBuilderFactory.buildRFunction((RosettaRule)s))
+				.filter(RosettaRule.class::isInstance)
+				.map(s -> rTypeBuilderFactory.buildRFunction((RosettaRule) s))
 				.map(typeTranslator::toFunctionJavaClass)
 				.forEach(result::add);
 			deepFeatureCalls.stream()
-				.map(dfc -> typeProvider.getRMetaAnnotatedType(dfc.getReceiver()).getRType())
-				.map(t -> t instanceof RChoiceType ? ((RChoiceType)t).asRDataType() : t)
-				.filter(t -> t instanceof RDataType)
-				.map(t -> typeTranslator.toDeepPathUtilJavaClass((RDataType)t))
-				.forEach(result::add);
+					.map(dfc -> typeSystem.stripFromTypeAliases(typeProvider.getRMetaAnnotatedType(dfc.getReceiver()).getRType()))
+					.map(t -> t instanceof RChoiceType choiceType ? choiceType.asRDataType() : t)
+					.filter(RDataType.class::isInstance)
+					.map(t -> typeTranslator.toDeepPathUtilJavaClass((RDataType) t))
+					.forEach(result::add);
+			EcoreUtil2.eAllOfType(expression, AsKeyOperation.class).stream()
+					.map(op -> typeProvider.getRMetaAnnotatedType(op.getArgument()).getRType())
+					.filter(RChoiceType.class::isInstance)
+					.map(t -> typeTranslator.toDeepPathUtilJavaClass(((RChoiceType) t).asRDataType()))
+					.forEach(result::add);
 		}
 	}
 

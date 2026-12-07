@@ -16,12 +16,10 @@
 
 package com.regnosys.rosetta.generator.java.types;
 
-import java.util.List;
 import java.util.Objects;
 
-import org.eclipse.xtend2.lib.StringConcatenationClient.TargetStringConcatenation;
-
-import com.regnosys.rosetta.generator.TargetLanguageRepresentation;
+import com.regnosys.rosetta.codegen.api.CodeWriter;
+import com.regnosys.rosetta.codegen.api.TargetLanguageRepresentation;
 import com.rosetta.util.types.JavaArrayType;
 import com.rosetta.util.types.JavaClass;
 import com.rosetta.util.types.JavaParameterizedType;
@@ -48,8 +46,8 @@ public class JavaTypeRepresentation implements TargetLanguageRepresentation {
 	}
 	
 	@Override
-	public void appendTo(TargetStringConcatenation target) {
-		type.accept(new ConcatenationVisitor(target));
+	public void render(CodeWriter out) {
+		type.accept(new WriterVisitor(out));
 	}
 	
 	@Override
@@ -66,64 +64,57 @@ public class JavaTypeRepresentation implements TargetLanguageRepresentation {
         return Objects.equals(type, other.type);
 	}
 
-	private static class ConcatenationVisitor implements JavaTypeVisitor, JavaTypeArgumentVisitor {
-		private TargetStringConcatenation target;
+	private static class WriterVisitor implements JavaTypeVisitor, JavaTypeArgumentVisitor {
+		private final CodeWriter out;
 
-		public ConcatenationVisitor(TargetStringConcatenation target) {
-			this.target = target;
+		public WriterVisitor(CodeWriter out) {
+			this.out = out;
 		}
-		
+
 		@Override
 		public void visitType(JavaArrayType type) {
 			type.getBaseType().accept(this);
-			target.append("[]");
+			out.write("[]");
 		}
 
 		@Override
 		public void visitType(JavaClass<?> type) {
-			target.append(type);
+			out.write(type);
 		}
 
 		@Override
 		public void visitType(JavaParameterizedType<?> type) {
 			type.getGenericTypeDeclaration().getBaseType().accept((JavaTypeVisitor)this);
-			target.append("<");
-			List<JavaTypeArgument> arguments = type.getArguments();
-			if (!arguments.isEmpty()) {
-				arguments.get(0).accept(this);
-				for (int i=1; i<arguments.size(); i++) {
-					target.append(", ");
-					arguments.get(i).accept(this);
-				}
-			}
-			target.append(">");
+			out.write("<");
+			out.join(type.getArguments(), ", ", arg -> arg.accept(this));
+			out.write(">");
 		}
 
 		@Override
 		public void visitType(JavaPrimitiveType type) {
-			target.append(type.getSimpleName());
+			out.write(type.getSimpleName());
 		}
 
 		@Override
 		public void visitType(JavaTypeVariable type) {
-			target.append(type.getName());
+			out.write(type.getName());
 		}
-		
+
 		@Override
 		public void visitNullType() {
 			// The null type has no representation - this will throw.
-			target.append(JavaReferenceType.NULL_TYPE.getSimpleName());
+			out.write(JavaReferenceType.NULL_TYPE.getSimpleName());
 		}
 
 		@Override
 		public void visitTypeArgument(JavaWildcardTypeArgument arg) {
-			target.append("?");
+			out.write("?");
 			if (arg.hasExtendsBound()) {
-				target.append(" extends ");
+				out.write(" extends ");
 				arg.getBound().get().accept((JavaTypeVisitor)this);
 			}
 			if (arg.hasSuperBound()) {
-				target.append(" super ");
+				out.write(" super ");
 				arg.getBound().get().accept((JavaTypeVisitor)this);
 			}
 		}

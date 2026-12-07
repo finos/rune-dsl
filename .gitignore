@@ -1,29 +1,20 @@
 bin/
 target/
 test-data/
-build.acceleo
 *~
 *.java._trace
-.*.xtendbin
-.metadata/
 *.class
 .DS_Store
 Thumbs.db
-plugin.xml_gen
 **/*.iml
-.classpath
 rune-profiling/dependency-reduced-pom.xml
 rune-profiling/reports/
+.junie
+.claude/plans
 
-**/.settings
 **/src-gen/
-**/xtend-gen/
 **/emf-gen/
 **/src/generated/
-
-com.regnosys.rosetta.web/
-
-.tycho-consumer-pom.xml
 
 # CVE scan reports
 ./reports/
@@ -33,6 +24,10 @@ com.regnosys.rosetta.web/
 *.swp
 .vscode/
 /rosetta-ide/vscode/node_modules/
+
+# Python
+__pycache__/
+*.pyc
 
 # Docusaurus website
 website/.docusaurus

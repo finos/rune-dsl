@@ -8,12 +8,12 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Publish to Central
         uses: ./.github/actions/maven-build
         with:
           set-version: ${{ github.event.release.tag_name }}
-          build-command: install org.sonatype.central:central-publishing-maven-plugin:0.7.0:publish -P release
+          build-command: install org.sonatype.central:central-publishing-maven-plugin:publish -P release
         env:
           CI_DEPLOY_USERNAME: ${{ secrets.CI_DEPLOY_USERNAME_CENTRAL }}
           CI_DEPLOY_PASSWORD: ${{ secrets.CI_DEPLOY_PASSWORD_CENTRAL }}

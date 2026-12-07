@@ -16,8 +16,7 @@
 
 package com.regnosys.rosetta.generator.java.statement;
 
-import org.eclipse.xtend2.lib.StringConcatenationClient.TargetStringConcatenation;
-
+import com.regnosys.rosetta.codegen.api.CodeWriter;
 import com.regnosys.rosetta.generator.GeneratedIdentifier;
 import com.regnosys.rosetta.generator.java.statement.builder.JavaExpression;
 import com.rosetta.util.types.JavaType;
@@ -48,17 +47,14 @@ public class JavaLocalVariableDeclarationStatement extends JavaStatement {
 	}
 	
 	@Override
-	public void appendTo(TargetStringConcatenation target) {
+	public void render(CodeWriter out) {
 		if (isFinal) {
-			target.append("final ");
+			out.write("final ");
 		}
-		target.append(variableType);
-		target.append(" ");
-		target.append(variableId);
+		out.write(variableType, " ", variableId);
 		if (initialExpression != null) {
-			target.append(" = ");
-			target.append(initialExpression);
+			out.write(" = ", initialExpression);
 		}
-		target.append(";");
+		out.write(";");
 	}
 }

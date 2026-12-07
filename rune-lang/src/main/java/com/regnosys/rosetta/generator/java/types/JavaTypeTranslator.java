@@ -35,6 +35,9 @@ import com.rosetta.model.lib.functions.LabelProvider;
 import com.rosetta.model.lib.functions.RosettaFunction;
 import com.rosetta.model.lib.meta.RosettaMetaData;
 import com.rosetta.model.lib.reports.ReportFunction;
+import com.rosetta.model.lib.transform.Enrich;
+import com.rosetta.model.lib.transform.Ingest;
+import com.rosetta.model.lib.transform.Projection;
 import com.rosetta.model.lib.validation.Validator;
 import com.rosetta.util.DottedPath;
 import com.rosetta.util.types.*;
@@ -84,8 +87,8 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 	}
 	public boolean isValueRosettaModelObject(JavaType type) {
 		JavaType itemType = typeUtil.getItemType(type);
-		if (itemType instanceof RJavaWithMetaValue) {
-			return isValueRosettaModelObject((RJavaWithMetaValue)itemType);
+		if (itemType instanceof RJavaWithMetaValue metaItemType) {
+			return isValueRosettaModelObject(metaItemType);
 		}
 		return itemType.isSubtypeOf(typeUtil.ROSETTA_MODEL_OBJECT);
 	}
@@ -143,9 +146,29 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 		String simpleName = function.getAlphanumericName() + "LabelProvider";
 		return RGeneratedJavaClass.create(JavaPackageName.escape(packageName), simpleName, LabelProvider.class);
 	}
-	
+	/**
+	 * Naming for a type-rooted label provider, as opposed to the function/report-rooted providers above.
+	 * The two live in separate {@code <ns>.labels} / {@code <ns>.labels.types} sub-packages by design -
+	 * see the class javadoc of {@code LabelProviderGenerator} for why the two are generated independently
+	 * and never delegate to one another.
+	 */
+	public RGeneratedJavaClass<? extends LabelProvider> toLabelProviderJavaClass(RDataType type) {
+		ModelSymbolId typeId = type.getSymbolId();
+		DottedPath packageName = typeId.getNamespace().child("labels").child("types");
+		return RGeneratedJavaClass.create(
+				JavaPackageName.escape(packageName), typeId.getName() + "LabelProvider", LabelProvider.class);
+	}
+
 	public JavaConditionInterface toConditionJavaClass(Condition condition) {
 		return JavaConditionInterface.create(condition, modelIdProvider, typeProvider, typeSystem, typeUtil, this);
+	}
+	public Class<?> toTransformAnnotationClass(TransformKind kind) {
+		switch (kind) {
+			case INGEST: return Ingest.class;
+			case PROJECTION: return Projection.class;
+			case ENRICH: return Enrich.class;
+			default: throw new IllegalArgumentException("Unknown transform kind: " + kind);
+		}
 	}
 	public JavaClass<?> toDeepPathUtilJavaClass(RDataType choiceType) {
 		ModelSymbolId typeId = modelIdProvider.getSymbolId(choiceType.getEObject());
@@ -194,30 +217,25 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 		return itemType;
 	}
 	public JavaClass<?> toMetaJavaType(RFeature feature) {
-		if (feature instanceof RAttribute) {
-			return toMetaJavaType((RAttribute) feature);
-		} else if (feature instanceof RMetaAttribute) {
-			return toItemJavaType((RMetaAttribute) feature);
-		} else {
-			throw new UnsupportedOperationException("No JavaType exists for feature: " + feature.getName());
-		}
+		return switch (feature) {
+			case RAttribute attribute -> toMetaJavaType(attribute);
+			case RMetaAttribute metaAttribute -> toItemJavaType(metaAttribute);
+			default -> throw new UnsupportedOperationException("No JavaType exists for feature: " + feature.getName());
+		};
 	}	
 	public JavaClass<?> toJavaType(RFeature feature) {
-		if (feature instanceof RAttribute) {
-			return toJavaType((RAttribute) feature);
-		} else if (feature instanceof RMetaAttribute) {
-			return toItemJavaType((RMetaAttribute) feature);
-		} else {
-			throw new UnsupportedOperationException("No JavaType exists for feature: " + feature.getName());
-		}
+		return switch (feature) {
+			case RAttribute attribute -> toJavaType(attribute);
+			case RMetaAttribute metaAttribute -> toItemJavaType(metaAttribute);
+			default -> throw new UnsupportedOperationException("No JavaType exists for feature: " + feature.getName());
+		};
 	}
 	public JavaClass<?> operationToReferenceWithMetaType(Operation op) {
 		RosettaFeature feature;
 		if (op.getPath() == null) {
 			feature = (RosettaFeature)op.getAssignRoot(); // TODO: this won't work when assigning to an alias
 		} else {
-			List<Segment> segments = op.pathAsSegmentList();
-			feature = segments.get(segments.size() - 1).getFeature();
+			feature = op.pathAsSegmentList().getLast().getFeature();
 		}
 		return toJavaReferenceType(typeProvider.getRTypeOfFeature(feature, null));
 	}
@@ -226,8 +244,7 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 		if (op.getPathTail().isEmpty()) {
 			feature = (RFeature)op.getPathHead(); // TODO: this won't work when assigning to an alias
 		} else {
-			List<? extends RFeature> segments = op.getPathTail();
-			feature = segments.get(segments.size() - 1);
+			feature = op.getPathTail().getLast();
 		}
 		return toMetaJavaType(feature);
 	}	
@@ -236,8 +253,7 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 		if (op.getPathTail().isEmpty()) {
 			feature = (RFeature)op.getPathHead(); // TODO: this won't work when assigning to an alias
 		} else {
-			List<? extends RFeature> segments = op.getPathTail();
-			feature = segments.get(segments.size() - 1);
+			feature = op.getPathTail().getLast();
 		}
 		return toJavaType(feature);
 	}
@@ -246,16 +262,13 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 		if (op.getPathTail().isEmpty()) {
 			feature = (RFeature)op.getPathHead(); // TODO: this won't work when assigning to an alias
 		} else {
-			List<? extends RFeature> segments = op.getPathTail();
-			feature = segments.get(segments.size() - 1);
+			feature = op.getPathTail().getLast();
 		}
-		if (feature instanceof RAttribute) {
-			return toJavaReferenceType(((RAttribute)feature).getRMetaAnnotatedType());
-		} else if (feature instanceof RMetaAttribute) {
-			return toJavaReferenceType(((RMetaAttribute)feature).getRType());
-		} else {
-			throw new UnsupportedOperationException("No JavaReferenceType exists for feature: " + feature.getName());
-		}
+		return switch (feature) {
+			case RAttribute attribute -> toJavaReferenceType(attribute.getRMetaAnnotatedType());
+			case RMetaAttribute metaAttribute -> toJavaReferenceType(metaAttribute.getRType());
+			default -> throw new UnsupportedOperationException("No JavaReferenceType exists for feature: " + feature.getName());
+		};
 	}
 	
 	private String getTypeDebugInfo(RType type) {
@@ -266,20 +279,20 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 	}
 	public JavaClass<?> toJavaReferenceType(RMetaAnnotatedType type) {
 		JavaType jt = toJavaType(type);
-		if (jt instanceof JavaPrimitiveType) {
-			return ((JavaPrimitiveType)jt).toReferenceType();
-		} else if (jt instanceof JavaClass<?>) {
-			return (JavaClass<?>)jt;
+		if (jt instanceof JavaPrimitiveType primitive) {
+			return primitive.toReferenceType();
+		} else if (jt instanceof JavaClass<?> clazz) {
+			return clazz;
 		} else {
 			throw new UnsupportedOperationException("Cannot convert type " + getTypeDebugInfo(type) + " to a Java reference type.");
 		}
 	}
 	public JavaClass<?> toJavaReferenceType(RType type) {
 		JavaType jt = toJavaType(type);
-		if (jt instanceof JavaPrimitiveType) {
-			return ((JavaPrimitiveType)jt).toReferenceType();
-		} else if (jt instanceof JavaClass<?>) {
-			return (JavaClass<?>)jt;
+		if (jt instanceof JavaPrimitiveType primitive) {
+			return primitive.toReferenceType();
+		} else if (jt instanceof JavaClass<?> clazz) {
+			return clazz;
 		} else {
 			throw new UnsupportedOperationException("Cannot convert type " + getTypeDebugInfo(type) + " to a Java reference type.");
 		}
@@ -310,6 +323,10 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 	}
 	private JavaType toJavaType(RType type) {
 		return doSwitch(type, null);
+	}
+	private boolean isBuiltInSerializationFormat(REnumType type) {
+		return "SerializationFormat".equals(type.getName())
+				&& DottedPath.splitOnDots("com.rosetta.model").equals(type.getNamespace());
 	}
 	public JavaPojoInterface toJavaType(RDataType type) {
 		return caseDataType(type, null);
@@ -381,6 +398,11 @@ public class JavaTypeTranslator extends RosettaTypeSwitch<JavaType, Void> {
 	}
 	@Override
 	protected RJavaEnum caseEnumType(REnumType type, Void context) {
+		if (isBuiltInSerializationFormat(type)) {
+			// The built-in SerializationFormat enum (declared in basictypes.rosetta) is not generated;
+			// it maps onto the canonical hand-written enum com.rosetta.model.lib.transform.SerializationFormat.
+			return new RJavaEnum(type, JavaPackageName.escape(DottedPath.splitOnDots("com.rosetta.model.lib.transform")));
+		}
 		return new RJavaEnum(type);
 	}
 	@Override

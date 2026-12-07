@@ -16,7 +16,7 @@
 
 package com.regnosys.rosetta.generator.java.statement;
 
-import org.eclipse.xtend2.lib.StringConcatenationClient.TargetStringConcatenation;
+import com.regnosys.rosetta.codegen.api.CodeWriter;
 
 /**
  * Based on the Java specification: https://docs.oracle.com/javase/specs/jls/se11/html/jls-14.html#jls-Block
@@ -42,13 +42,12 @@ public class JavaBlock extends JavaStatement implements JavaLambdaBody {
 	}
 
 	@Override
-	public void appendTo(TargetStringConcatenation target) {
-		target.append('{');
-		target.newLine();
-		target.append("\t");
-		target.append(statements, "\t");
-		target.newLine();
-		target.append('}');
+	public void render(CodeWriter out) {
+		out.write("{");
+		out.newline();
+		out.indented(() -> out.write(statements));
+		out.newline();
+		out.write("}");
 	}
 	
 	@Override
@@ -63,8 +62,8 @@ public class JavaBlock extends JavaStatement implements JavaLambdaBody {
 	
 	@Override
 	public JavaBlock prepend(JavaStatement other) {
-		if (other instanceof JavaBlock) {
-			return ((JavaBlock) other).append(this);
+		if (other instanceof JavaBlock otherBlock) {
+			return otherBlock.append(this);
 		}
 		JavaStatementList newStatements = new JavaStatementList();
 		newStatements.add(other);
@@ -73,8 +72,8 @@ public class JavaBlock extends JavaStatement implements JavaLambdaBody {
 	}
 	@Override
 	public JavaBlock append(JavaStatement other) {
-		if (other instanceof JavaBlock) {
-			return this.append((JavaBlock)other);
+		if (other instanceof JavaBlock otherBlock) {
+			return this.append(otherBlock);
 		}
 		JavaStatementList newStatements = new JavaStatementList();
 		newStatements.addAll(this.statements);

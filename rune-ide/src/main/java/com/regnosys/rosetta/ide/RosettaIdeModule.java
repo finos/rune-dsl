@@ -4,10 +4,16 @@
  */
 package com.regnosys.rosetta.ide;
 
+import com.google.inject.Binder;
+import com.google.inject.multibindings.Multibinder;
+import com.regnosys.rosetta.ide.server.diagnostics.IWorkspaceDerivedDiagnosticsProvider;
 import com.regnosys.rosetta.ide.symbol.RosettaDocumentSymbolService;
+import com.regnosys.rosetta.ide.validation.UnusedElementDiagnosticsProvider;
 import org.eclipse.xtext.documentation.IEObjectDocumentationProvider;
 import org.eclipse.xtext.generator.IContextualOutputConfigurationProvider;
+import org.eclipse.xtext.ide.editor.contentassist.IdeContentProposalCreator;
 import org.eclipse.xtext.ide.editor.contentassist.IdeContentProposalProvider;
+import org.eclipse.xtext.ide.editor.contentassist.IdeCrossrefProposalProvider;
 import org.eclipse.xtext.ide.editor.quickfix.IQuickFixProvider;
 import org.eclipse.xtext.ide.server.ICapabilitiesContributor;
 import org.eclipse.xtext.ide.server.codeActions.ICodeActionService2;
@@ -19,7 +25,9 @@ import org.eclipse.xtext.ide.server.symbol.DocumentSymbolService;
 import org.eclipse.xtext.service.OperationCanceledManager;
 
 import com.regnosys.rosetta.generator.RosettaOutputConfigurationProvider;
+import com.regnosys.rosetta.ide.contentassist.RosettaContentProposalCreator;
 import com.regnosys.rosetta.ide.contentassist.RosettaContentProposalProvider;
+import com.regnosys.rosetta.ide.contentassist.RosettaCrossrefProposalProvider;
 import com.regnosys.rosetta.ide.contentassist.cancellable.CancellableContentAssistService;
 import com.regnosys.rosetta.ide.contentassist.cancellable.CancellableRosettaParser;
 import com.regnosys.rosetta.ide.contentassist.cancellable.ICancellableContentAssistParser;
@@ -133,6 +141,14 @@ public class RosettaIdeModule extends AbstractRosettaIdeModule {
 		return RosettaContentProposalProvider.class;
 	}
 	
+	public Class<? extends IdeContentProposalCreator> bindIdeContentProposalCreator() {
+		return RosettaContentProposalCreator.class;
+	}
+	
+	public Class<? extends IdeCrossrefProposalProvider> bindIdeCrossrefProposalProvider() {
+		return RosettaCrossrefProposalProvider.class;
+	}
+	
 	public Class<? extends ICapabilitiesContributor> bindICapabilitiesContributor() {
 		return RosettaCapabilitiesContributor.class;
 	}
@@ -143,5 +159,15 @@ public class RosettaIdeModule extends AbstractRosettaIdeModule {
     
     public Class<? extends DocumentSymbolService> bindDocumentSymbolService() {
         return RosettaDocumentSymbolService.class;
+    }
+
+    /**
+     * Editor-only: contribute the "unused declaration" markers. Bound here (the IDE injector) rather than in
+     * the runtime module so they appear in the language server only, and never as build/test validation
+     * issues.
+     */
+    public void configureWorkspaceDerivedDiagnosticsProviders(Binder binder) {
+        Multibinder.newSetBinder(binder, IWorkspaceDerivedDiagnosticsProvider.class)
+                .addBinding().to(UnusedElementDiagnosticsProvider.class);
     }
 }

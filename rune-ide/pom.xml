@@ -55,6 +55,10 @@
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.google.code.findbugs</groupId>
+            <artifactId>jsr305</artifactId>
+        </dependency>
 
         <!-- Test dependencies -->
         <dependency>
@@ -100,19 +104,8 @@
                                 <include>**/*</include>
                             </includes>
                         </fileset>
-                        <!-- xtend -->
-                        <fileset>
-                            <directory>${basedir}/xtend-gen</directory>
-                            <includes>
-                                <include>**/*</include>
-                            </includes>
-                        </fileset>
                     </filesets>
                 </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.eclipse.xtend</groupId>
-                <artifactId>xtend-maven-plugin</artifactId>
             </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>

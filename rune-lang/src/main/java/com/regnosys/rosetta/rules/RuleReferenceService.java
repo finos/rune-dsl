@@ -79,7 +79,7 @@ public class RuleReferenceService {
         // Optimization: mark types that never call updateState
         // so we can skip traversal in the future.
         boolean calledUpdateState = false;
-        
+
         T currentState = initialState;
         for (RAttribute attr : type.getAllAttributes()) {
             String attrName = attr.getName();
@@ -143,7 +143,7 @@ public class RuleReferenceService {
         }
 
         public RAttribute getTargetAttribute() {
-            return path.get(path.size() - 1);
+            return path.getLast();
         }
 
         public boolean isExplicitlyEmpty() {
@@ -190,14 +190,8 @@ public class RuleReferenceService {
                 }
             }
 
-            if (source.getSuperRuleSources().isEmpty()) {
-                RulePathMap parentMap = computeRulePathMapInContext(null, type, attribute);
-                parentsInDescendingPriority.add(parentMap);
-            } else {
-                source.getSuperRuleSources().stream()
-                        .map(superSource -> computeRulePathMapInContext(superSource, type, attribute))
-                        .forEach(parentMap -> parentsInDescendingPriority.add(parentMap));
-            }
+            RulePathMap parentMap = computeRulePathMapInContext(source.getSuperSource(), type, attribute);
+            parentsInDescendingPriority.add(parentMap);
         } else {
             // Outside rule source:
             // check if attribute overrides another attribute.
@@ -264,8 +258,8 @@ public class RuleReferenceService {
         RAttribute result = start;
         for (String next : path) {
             RType attrType = result.getRMetaAnnotatedType().getRType();
-            if (attrType instanceof RChoiceType) {
-                attrType = ((RChoiceType) attrType).asRDataType();
+            if (attrType instanceof RChoiceType choice) {
+                attrType = choice.asRDataType();
             }
             try {
                 RDataType attrDataType = (RDataType) attrType;

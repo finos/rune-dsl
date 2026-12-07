@@ -5,9 +5,9 @@ import "http://www.rosetta-model.com/RosettaExpression"
 import "http://www.eclipse.org/emf/2002/Ecore" as ecore
 
 // general TODO: naming is inconsistent, e.g., 
-// - [RosettaSynonymSource]
-// - [RosettaSynonymSource|ValidID]
-// - [RosettaSynonymSource|QualifiedName]
+// - [Data]
+// - [Data|ValidID]
+// - [Data|QualifiedName]
 
 RosettaModel:
 	 (overridden?='override')? 'namespace' name=(QualifiedName | STRING) (':' RosettaDefinable)? // TODO do we need STRING here? It is not supported for highlighting.
@@ -45,12 +45,6 @@ Annotation:
 fragment Annotations returns Annotated:
 	annotations+=AnnotationRef;
 
-fragment Synonyms*:
-	synonyms+=RosettaSynonym;
-
-fragment ClassSynonyms*:
-	synonyms+=RosettaClassSynonym;
-
 fragment References*:
 	references+=RosettaDocReference;
 
@@ -59,12 +53,10 @@ fragment RuleReference*:
 // TODO: cleanup annotations. Now it's a mix of hard-coded annotations and these kind of annotations.
 // Hard-coded:
 // - prefix annotation
-// - (class/enum) synonyms
-// - external (class/enum) synonym
 // - docReference
 // - ruleReference
 AnnotationRef:
-	'[' annotation = [Annotation|ValidID] (attribute = [Attribute|ValidID] (qualifiers += AnnotationQualifier)*)? ']'
+	'[' annotation = [Annotation|QualifiedName] (attribute = [Attribute|ValidID] (qualifiers += AnnotationQualifier)*)? ']'
 ;
 
 AnnotationQualifier:
@@ -73,32 +65,32 @@ AnnotationQualifier:
 
 Data:
 	'type' RosettaNamed ('extends' superType = [Data|QualifiedName])? ':' RosettaDefinable?
-	(References|Annotations|ClassSynonyms)*
+	(References|Annotations)*
 	attributes+=Attribute*
 	conditions+=Condition*
 ;
 
 Choice:
 	'choice' RosettaNamed ':' RosettaDefinable?
-	(Annotations|ClassSynonyms)*
-	
+	Annotations*
+
 	attributes+=ChoiceOption*
 ;
 
 ChoiceOption:
 	RosettaTyped RosettaDefinable?
-	(References|Annotations|Synonyms|labels+=LabelAnnotation|RuleReference)*
+	(References|Annotations|labels+=LabelAnnotation|RuleReference)*
 ;
 
 Attribute:
 	override?='override'? RosettaNamed RosettaTyped card=RosettaCardinality
 	RosettaDefinable?
-	(References|Annotations|Synonyms|labels+=LabelAnnotation|RuleReference)*
+	(References|Annotations|labels+=LabelAnnotation|RuleReference)*
 ;
 
 Enumeration returns RosettaEnumeration:
 	'enum' RosettaNamed ('extends' parent=[RosettaEnumeration|QualifiedName])? ':' RosettaDefinable?
-		(References|Annotations|synonyms+=RosettaSynonym)*
+		(References|Annotations)*
 		enumValues += RosettaEnumValue*
 ;
 
@@ -110,7 +102,7 @@ Function:
 	)
 	('extends' superFunction=[Function|QualifiedName])?
 	':' RosettaDefinable?
-	(References|Annotations)*
+	(transform+=TransformAnnotation|References|Annotations)*
 	('inputs' ':' inputs += Attribute+)?
 	('output' ':' output = Attribute)?
 	
@@ -166,10 +158,8 @@ RosettaRootElement:
 	| RosettaBasicType
 	| RosettaRecordType
 	| RosettaLibraryFunction
-	| RosettaSynonymSource
 	| RosettaRule
 	| RosettaMetaType
-	| RosettaExternalSynonymSource
 	| RosettaExternalRuleSource
 	| RosettaReport
 	| RosettaTypeAlias
@@ -177,6 +167,22 @@ RosettaRootElement:
 	| Data
 	| Choice
 	| Function
+	| Schema
+;
+
+Schema:
+	'schema' RosettaNamed format=[RosettaEnumValue|ValidID] RosettaDefinable?
+	Annotations*
+;
+
+enum TransformKind:
+	  INGEST = 'ingest'
+	| ENRICH = 'enrich'
+	| PROJECTION = 'projection'
+;
+
+TransformAnnotation:
+	'[' kind=TransformKind (ref=[SchemaOrFormat|QualifiedName])? ']'
 ;
 
 
@@ -218,8 +224,7 @@ TypeParameterValidID:
 ;
 
 ValidID:
-	ID | 'condition' | 'source' | 'value' | 'version'
-	| 'pattern' | 'scope'
+	ID | 'condition' | 'source' | 'version' | 'scope' | 'ingest' | 'enrich' | 'projection'
 ;
 
 
@@ -237,10 +242,6 @@ fragment TypeParameters returns ParametrizedRosettaType:
 
 TypeParameter:
 	name=TypeParameterValidID RosettaTyped RosettaDefinable?
-;
-
-RosettaSynonymSource:
-	'synonym' 'source' RosettaNamed
 ;
 
 RosettaRecordType:
@@ -266,7 +267,9 @@ RosettaLibraryFunction returns RosettaExternalFunction:
  */
 RosettaTypeAlias:
 	'typeAlias' RosettaNamed TypeParameters?
-	':' RosettaDefinable? RosettaTyped
+	':' RosettaDefinable?
+	RosettaTyped
+	Annotations*
 	conditions += Condition*
 ;
 
@@ -278,119 +281,11 @@ RosettaMetaType:
 
 RosettaEnumValue:
 	RosettaNamed ('displayName' display=STRING)? RosettaDefinable?
-		(References|Annotations|enumSynonyms+=RosettaEnumSynonym)*
+		(References|Annotations)*
 ;
 
 RosettaCardinality:
 	'(' (inf=INT '..' sup=INT | inf=INT '..' unbounded?='*') ')'
-;
-
-
-
-/**********************************************************************
- * Synonyms 
- */ 
-
-RosettaClassSynonym:
-	'[' 'synonym' sources+=[RosettaSynonymSource|QualifiedName] (',' sources += [RosettaSynonymSource|QualifiedName])*
-	 ('value' value=RosettaClassSynonymValue)?
-	 ('meta' metaValue = RosettaMetaSynonymValue)?
-	 ']'
-;
-
-RosettaClassSynonymValue returns RosettaSynonymValueBase:
-	name = STRING (refType=RosettaSynonymRef value=INT)?
-	('path' path = STRING)? 
-;
-
-RosettaSynonym:
-	'[' 'synonym' sources+=[RosettaSynonymSource|QualifiedName] (',' sources += [RosettaSynonymSource|QualifiedName])*
-	body=RosettaSynonymBody
-	']'
-;
-
-RosettaSynonymBody:
-	('value' (values+=RosettaSynonymValue ',')* values+=RosettaSynonymValue (mappingLogic=RosettaMapping)? ('meta' (metaValues += STRING ',')* metaValues += STRING)? 
-		| 'hint' (hints+=STRING ',')* hints+=STRING
-		| 'merge' merge=RosettaMergeSynonymValue
-		| mappingLogic=RosettaMappingSetTo 
-		| 'meta' (metaValues += STRING ',')* metaValues += STRING)
-	
-	('dateFormat' format=STRING)?
-	('pattern' patternMatch=STRING patternReplace=STRING)?
-	(removeHtml ?= 'removeHtml')?
-	('mapper' mapper=STRING)?
-;
-
-RosettaSynonymValue returns RosettaSynonymValueBase :
-	name = STRING (refType=RosettaSynonymRef value=INT)?
-	('path' path = STRING)? 
-	('maps' maps=INT)?
-;
-RosettaMetaSynonymValue  returns RosettaSynonymValueBase :
-	name = STRING (refType=RosettaSynonymRef value=INT)?
-	('path' path = STRING)? 
-	('maps' maps=INT)?
-;
-RosettaMergeSynonymValue :
-	name = STRING ('when' 'path' '<>' excludePath=STRING)?
-;
-
-RosettaEnumSynonym:
-	/*
-	 * The rationale for having a synonym which syntax is distinct for the enumeration
-	 * is because it needs to accommodate integer values for FIX while there is no Tag nor ComponentID
-	 * an optional definition field has also been added, while the synonymValue is of type STRING to accommodate peculiar values
-	 */
-	'[' 'synonym' sources+=[RosettaSynonymSource|QualifiedName] (',' sources += [RosettaSynonymSource|QualifiedName])*  
-		'value' synonymValue=STRING ('definition' definition=STRING)?  
-		('pattern' patternMatch=STRING patternReplace=STRING)? 
-		(removeHtml ?= 'removeHtml')?
-	']'
-;
-
-enum RosettaSynonymRef:
-	tag | componentID
-;
-
-/**********************************************************************
- * Mapping Logic - Attribute Synonym
- */
-
-RosettaMapping:
-	instances += RosettaMappingInstance (',' instances += RosettaMappingInstance)*
-;
-
-RosettaMappingInstance:
-	('set' 'when') when=RosettaMappingPathTests
-	| (default?='default' 'to') set=RosettaMapPrimaryExpression
-;
-
-RosettaMappingSetTo returns RosettaMapping:
-	instances += RosettaMappingSetToInstance (',' instances += RosettaMappingSetToInstance)*
-;
-
-RosettaMappingSetToInstance returns RosettaMappingInstance:
-	('set' 'to') set=RosettaMapPrimaryExpression ('when' when = RosettaMappingPathTests)?
-;
-
-RosettaMappingPathTests:
-	tests+=RosettaMapTest ('and' tests += RosettaMapTest)*
-;
-
-RosettaMapTest:
-	RosettaMapPath
-	| RosettaMapRosettaPath
-	| RosettaMapTestExpression
-	| RosettaMapTestFunc
-;
-
-RosettaMapPath:
-	'path' '=' path=RosettaMapPathValue
-;
-
-RosettaMapRosettaPath:
-	'rosettaPath' '=' path=RosettaAttributeReference
 ;
 
 RosettaDataReference returns RosettaAttributeReferenceSegment:
@@ -400,31 +295,6 @@ RosettaDataReference returns RosettaAttributeReferenceSegment:
 RosettaAttributeReference returns RosettaAttributeReferenceSegment:
 	RosettaDataReference ({RosettaAttributeReference.receiver=current} '->' attribute=[Attribute|ValidID])+
 ;
-
-RosettaMapTestExpression returns RosettaMapTestExpression:
-	RosettaMapPathValue (
-		{RosettaMapTestExistsExpression.argument=current} 'exists' 
-		| {RosettaMapTestAbsentExpression.argument=current} 'is' 'absent'
-		| {RosettaMapTestEqualityOperation.left=current} operator=('='|'<>') right=RosettaMapPrimaryExpression
-	)
-;
-
-RosettaMapPrimaryExpression returns RosettaMapTestExpression:
-	EnumValueReference
-	| RosettaStringLiteral
-	| RosettaBooleanLiteral
-	| RosettaIntLiteral
-	| RosettaNumberLiteral
-;
-
-RosettaMapPathValue:
-	path=STRING
-;
-
-RosettaMapTestFunc:
-	'condition-func' func=[RosettaCallableWithArgs|QualifiedName] ('condition-path' predicatePath=RosettaMapPathValue)?
-;
-
 
 /**********************************************************************
  * Things
@@ -656,7 +526,7 @@ UnaryOperation returns RosettaExpression:
 	(
 		->(
 			 ({RosettaFeatureCall.receiver=current} '->' (->feature=[RosettaFeature|ValidID])?)
-			|({RosettaDeepFeatureCall.receiver=current} '->>' (->feature=[Attribute|ValidID])?)
+			|({RosettaDeepFeatureCall.receiver=current} '->>' (->feature=[RosettaFeature|ValidID])?)
 			|({RosettaExistsExpression.argument=current} (modifier=ExistsModifier)? operator='exists')
 			|({RosettaAbsentExpression.argument=current} 'is' operator='absent')
 			|({RosettaOnlyElement.argument=current} operator='only-element')
@@ -679,6 +549,7 @@ UnaryOperation returns RosettaExpression:
 			|({ToZonedDateTimeOperation.argument=current} operator='to-zoned-date-time')
 			|({SwitchOperation.argument=current} operator='switch' ->(cases+=SwitchCaseOrDefault ->(',' cases+=SwitchCaseOrDefault)*)?)
 			|({WithMetaOperation.argument=current} operator='with-meta' ('{' (entries+=WithMetaEntry (',' entries+=WithMetaEntry)*)? '}')?)
+			|({AsOperation.argument=current} operator='as' type=[SwitchCaseTarget|QualifiedName])
 		)
 		| ->(
 			({SortOperation.argument=current} operator='sort')
@@ -715,7 +586,8 @@ UnaryOperation returns RosettaExpression:
 			|({ToDateTimeOperation} operator='to-date-time')
 			|({ToZonedDateTimeOperation} operator='to-zoned-date-time')
 			|({SwitchOperation} operator='switch' ->(cases+=SwitchCaseOrDefault ->(',' cases+=SwitchCaseOrDefault)*)?)
-			|({WithMetaOperation} operator='with-meta' ('{' (entries+=WithMetaEntry (',' entries+=WithMetaEntry)*)? '}')?)			
+			|({WithMetaOperation} operator='with-meta' ('{' (entries+=WithMetaEntry (',' entries+=WithMetaEntry)*)? '}')?)
+			|({AsOperation} operator='as' type=[SwitchCaseTarget|QualifiedName])
 		)
 		| (
 			({SortOperation} operator='sort')
@@ -731,7 +603,7 @@ UnaryOperation returns RosettaExpression:
 	(
 		->(
 			 ({RosettaFeatureCall.receiver=current} '->' (->feature=[RosettaFeature|ValidID])?)
-			|({RosettaDeepFeatureCall.receiver=current} '->>' (->feature=[Attribute|ValidID])?)
+			|({RosettaDeepFeatureCall.receiver=current} '->>' (->feature=[RosettaFeature|ValidID])?)
 			|({RosettaExistsExpression.argument=current} (modifier=ExistsModifier)? operator='exists')
 			|({RosettaAbsentExpression.argument=current} 'is' operator='absent')
 			|({RosettaOnlyElement.argument=current} operator='only-element')
@@ -754,6 +626,7 @@ UnaryOperation returns RosettaExpression:
 			|({ToZonedDateTimeOperation.argument=current} operator='to-zoned-date-time')
 			|({SwitchOperation.argument=current} operator='switch' ->(cases+=SwitchCaseOrDefault ->(',' cases+=SwitchCaseOrDefault)*)?)
 			|({WithMetaOperation.argument=current} operator='with-meta' ('{' (entries+=WithMetaEntry (',' entries+=WithMetaEntry)*)? '}')?)
+			|({AsOperation.argument=current} operator='as' type=[SwitchCaseTarget|QualifiedName])
 		)
 		| ->(
 			({SortOperation.argument=current} operator='sort')
@@ -808,35 +681,19 @@ RosettaOnlyExistsElementRoot returns RosettaExpression:
 ;
 
 /*****************************************
- * Translate external synonym and rule support
+ * External rule support
  *****************************************/
 
-fragment ExternalAnnotationSource:
-	'{'
-	    (externalClasses+=RosettaExternalClass)*
-	    ('enums' (externalEnums+=RosettaExternalEnum)*)?
-	'}'
-;
-// @Compat: move common parts to `ExternalAnnotationSource` once `RosettaSynonymSource` is removed.
-RosettaExternalSynonymSource:
-		'synonym' 'source' RosettaNamed ('extends' superSources+=[RosettaSynonymSource|QualifiedName]  (',' superSources+=[RosettaSynonymSource|QualifiedName])* )?
-		ExternalAnnotationSource
-;
-
 RosettaExternalRuleSource:
-		'rule' 'source' RosettaNamed ('extends' superSources+=[RosettaExternalRuleSource|QualifiedName]  (',' superSources+=[RosettaExternalRuleSource|QualifiedName])* )?
-		ExternalAnnotationSource
+	'rule' 'source' RosettaNamed ('extends' superSource=[RosettaExternalRuleSource|QualifiedName])?
+	'{'
+        (externalClasses+=RosettaExternalClass)*
+    '}'
 ;
 
 RosettaExternalClass:
 	data=[Data|QualifiedName] ':'
-		(externalClassSynonyms += RosettaExternalClassSynonym)*
 		(regularAttributes += RosettaExternalRegularAttribute)*
-;
-
-RosettaExternalEnum:
-	enumeration=[RosettaEnumeration|QualifiedName] ':'
-		(regularValues += RosettaExternalEnumValue)*
 ;
 
 enum ExternalValueOperator:
@@ -846,35 +703,8 @@ enum ExternalValueOperator:
 
 RosettaExternalRegularAttribute:
 	operator=ExternalValueOperator attributeRef=[RosettaFeature|ValidID]
-		externalSynonyms+=RosettaExternalSynonym*
 		externalRuleReferences+=RuleReferenceAnnotation*
 ;
-
-RosettaExternalEnumValue: 
-	operator=ExternalValueOperator enumRef=[RosettaEnumValue|ValidID]
-		externalEnumSynonyms += RosettaExternalEnumSynonym*
-;
-
-RosettaExternalClassSynonym:
-	'['
-	('value' value=RosettaClassSynonymValue)?
-	'meta' metaValue = RosettaMetaSynonymValue
-	']'
-;
-
-RosettaExternalSynonym:
-	'['
-	body=RosettaSynonymBody
-	']'
-;
-
-RosettaExternalEnumSynonym returns RosettaEnumSynonym:
-	'['
-	'value' synonymValue=STRING ('definition' definition=STRING)?
-	('pattern' patternMatch=STRING patternReplace=STRING)?
-	']'
-;
-
 
 /*****************************************
  * Reporting support
@@ -903,7 +733,9 @@ RosettaReport:
 ;
 
 RuleReferenceAnnotation:
-	'[' name='ruleReference' ('for' path=AnnotationPathExpression)? (reportingRule=[RosettaRule|QualifiedName] | empty?='empty') ']'	
+	// The action is necessary so that `[ruleReference empty]`, whose only assignments are keywords,
+	// gets a region in the formatter's region access - without it, the formatter cannot format it.
+	{RuleReferenceAnnotation} '[' name='ruleReference' ('for' path=AnnotationPathExpression)? (reportingRule=[RosettaRule|QualifiedName] | empty?='empty') ']'	
 ;
 
 RosettaRule:

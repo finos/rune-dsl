@@ -4,9 +4,6 @@ import com.regnosys.rosetta.rosetta.simple.*;
 import com.regnosys.rosetta.types.*;
 import jakarta.inject.Inject;
 
-import jakarta.inject.Provider;
-import org.checkerframework.checker.units.qual.C;
-import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.xtext.EcoreUtil2;
 import org.eclipse.xtext.validation.Check;
@@ -30,7 +27,7 @@ import static com.regnosys.rosetta.rosetta.simple.SimplePackage.Literals.*;
 import static com.regnosys.rosetta.types.RMetaAnnotatedType.withNoMeta;
 
 // TODO: move over expression validations from RosettaSimpleValidator
-@ComposedChecks(validators = { ConstructorValidator.class, SwitchValidator.class })
+@ComposedChecks(validators = { ConstructorValidator.class, SwitchValidator.class, AsOperationValidator.class })
 public class ExpressionValidator extends AbstractExpressionValidator {
 	@Inject
 	private ExpressionHelper exprHelper;
@@ -46,8 +43,7 @@ public class ExpressionValidator extends AbstractExpressionValidator {
 		RosettaExpression receiver = rosettaFeatureCall.getReceiver();
 		RMetaAnnotatedType rMetaAnnotatedType = typeProvider.getRMetaAnnotatedType(receiver);
 		if (rMetaAnnotatedType.getRType() instanceof RChoiceType) {
-			//TODO: set back to error when models have been updated
-			warning("Using the path operator on a choice type is deprecated. Use the switch operator instead", rosettaFeatureCall, ROSETTA_FEATURE_CALL__RECEIVER);
+			error("Using the path operator on a choice type is not allowed. Use the switch operator instead", rosettaFeatureCall, ROSETTA_FEATURE_CALL__RECEIVER);
 		}
 	}
 
@@ -128,7 +124,7 @@ public class ExpressionValidator extends AbstractExpressionValidator {
 				.collect(Collectors.toList());
 		
 		RosettaSymbol attr = op.getPath() != null && !segmentsAsSymbols.isEmpty()
-				? segmentsAsSymbols.get(segmentsAsSymbols.size() - 1)
+				? segmentsAsSymbols.getLast()
 				: op.getAssignRoot();
 		subtypeCheck(typeProvider.getRTypeOfSymbol(attr, null), expr, op, OPERATION__EXPRESSION, actual -> "Cannot assign `" + actual + "` to output `" + attr.getName() + "`");
 		boolean isList = cardinalityProvider.isSymbolMulti(attr);
@@ -304,8 +300,8 @@ public class ExpressionValidator extends AbstractExpressionValidator {
 			if (s instanceof RosettaCallableWithArgs callable) {
                 checkCallableReference(expr, callable);
 			} else {
-				if (s instanceof Attribute) {
-					if (functionExtensions.isOutput((Attribute) s)) {
+				if (s instanceof Attribute attribute) {
+					if (functionExtensions.isOutput(attribute)) {
 						Iterable<? extends RosettaFeature> implicitFeatures = typeProvider.findFeaturesOfImplicitVariable(expr);
 						if (Iterables.any(implicitFeatures, f -> f.getName().equals(s.getName()))) {
 							error(
@@ -316,9 +312,9 @@ public class ExpressionValidator extends AbstractExpressionValidator {
 						}
 					}
 				}
-				if (s instanceof RosettaEnumeration) {
+				if (s instanceof RosettaEnumeration enumeration) {
 					if (!(expr.eContainer() instanceof RosettaFeatureCall)) {
-						var enumValues = ((RosettaEnumeration) s).getEnumValues().stream()
+						var enumValues = enumeration.getEnumValues().stream()
 								.map(v -> v.getName())
 								.collect(Collectors.joining(", "));
 						error("Enum type `" + s.getName() + "` must be followed by ` -> <enum value>`. Possible values are: " + enumValues, expr, ROSETTA_SYMBOL_REFERENCE__SYMBOL);
@@ -391,7 +387,7 @@ public class ExpressionValidator extends AbstractExpressionValidator {
 	}
 	
 	private boolean mayBeEmpty(RType t) {
-		return t instanceof RDataType && ((RDataType) t).getAllAttributes().stream().allMatch(a -> a.getCardinality().isOptional()) || t instanceof RChoiceType;
+		return t instanceof RDataType data && data.getAllAttributes().stream().allMatch(a -> a.getCardinality().isOptional()) || t instanceof RChoiceType;
 	}
 	@Check
 	public void checkOnlyExistsExpression(RosettaOnlyExistsExpression expr) {
@@ -399,11 +395,11 @@ public class ExpressionValidator extends AbstractExpressionValidator {
 			for (RosettaExpression input : expr.getArgs()) {
 				RosettaNamed invalidMetaFeature = null;
 				EStructuralFeature structFeature = null;
-				if (input instanceof RosettaFeatureCall && ((RosettaFeatureCall)input).getFeature() instanceof RosettaMetaType) {
-					invalidMetaFeature = ((RosettaFeatureCall)input).getFeature();
+				if (input instanceof RosettaFeatureCall featureCall && featureCall.getFeature() instanceof RosettaMetaType) {
+					invalidMetaFeature = featureCall.getFeature();
 					structFeature = ROSETTA_FEATURE_CALL__FEATURE;
-				} else if (input instanceof RosettaSymbolReference && ((RosettaSymbolReference)input).getSymbol() instanceof RosettaMetaType) {
-					invalidMetaFeature = ((RosettaSymbolReference)input).getSymbol();
+				} else if (input instanceof RosettaSymbolReference symbolReference && symbolReference.getSymbol() instanceof RosettaMetaType) {
+					invalidMetaFeature = symbolReference.getSymbol();
 					structFeature = ROSETTA_SYMBOL_REFERENCE__SYMBOL;
 				}
 				if (invalidMetaFeature != null) {
@@ -451,8 +447,7 @@ public class ExpressionValidator extends AbstractExpressionValidator {
 				unsupportedTypeError(parentType, "only exists", first, null, "All attributes of input type should be optional");
 			}
 			if (parentData instanceof RChoiceType) {
-				//TODO: set back to error when models have been updated
-				warning("Using only exist on a choice option is deprecated", expr, ROSETTA_ONLY_EXISTS_EXPRESSION__ARGS);
+				error("Using only exist on a choice option is not allowed", expr, ROSETTA_ONLY_EXISTS_EXPRESSION__ARGS);
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import com.regnosys.rosetta.RosettaEcoreUtil;
 import com.regnosys.rosetta.rosetta.Import;
 import com.regnosys.rosetta.rosetta.RosettaModel;
 import com.regnosys.rosetta.rosetta.RosettaRootElement;
+import com.regnosys.rosetta.parsing.RosettaNameEscaper;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -17,6 +18,8 @@ import jakarta.inject.Inject;
 import org.eclipse.emf.common.util.ECollections;
 import org.eclipse.emf.common.util.EList;
 import org.eclipse.xtext.naming.IQualifiedNameProvider;
+import org.eclipse.xtext.nodemodel.INode;
+import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
 import org.eclipse.xtext.naming.QualifiedName;
 
 public class ImportManagementService {
@@ -25,6 +28,8 @@ public class ImportManagementService {
 	RosettaEcoreUtil rosettaEcoreUtil;
 	@Inject
 	IQualifiedNameProvider qualifiedNameProvider;
+	@Inject
+	RosettaNameEscaper nameEscaper;
 	
 	private Comparator<Import> importComparator = Comparator.comparing(Import::getImportedNamespace, Comparator.nullsLast(String::compareTo));
 
@@ -104,30 +109,55 @@ public class ImportManagementService {
 		return duplicates;
 	}
 
+	//TODO: adding a new line between package blocks is a whitespace operation move this to XtextResourceFormatter
 	public String toString(List<Import> imports) {
 		StringBuilder sortedImportsText = new StringBuilder();
+		String lineSeparator = detectLineSeparator(imports);
 		
 		Import previousImport = null;
 		for (Import imp : imports) {
-			//if previous import comes from a different package, insert new line
+			String importedNamespace = imp.getImportedNamespace();
+			if (importedNamespace == null) {
+				// `import ` on its own, as it looks while it is being typed. There is no name to
+				// write, and dropping the line would delete what the user is typing on.
+				sortedImportsText.append("import").append(lineSeparator);
+				continue;
+			}
+			// if previous import comes from a different top-level package, insert blank line
 			if (previousImport != null) {
 				String previousFirstSegment = previousImport.getImportedNamespace().split("\\.")[0];
-				String currentFirstSegment = imp.getImportedNamespace().split("\\.")[0];
-				if(!previousFirstSegment.equals(currentFirstSegment)) {
-					sortedImportsText.append("\n");
+				String currentFirstSegment = importedNamespace.split("\\.")[0];
+				if (!previousFirstSegment.equals(currentFirstSegment)) {
+					sortedImportsText.append(lineSeparator);
 				}
 			}
-			sortedImportsText.append("import ").append(imp.getImportedNamespace());
+			// The model holds unescaped names, so escape them again on the way back into the document.
+			sortedImportsText.append("import ").append(nameEscaper.escapeImportedNamespace(importedNamespace));
 			if (imp.getNamespaceAlias() != null) {
-				sortedImportsText.append(" as ").append(imp.getNamespaceAlias());
+				sortedImportsText.append(" as ").append(nameEscaper.escapeName(imp.getNamespaceAlias()));
 			}
-			sortedImportsText.append("\n");
-			
+			sortedImportsText.append(lineSeparator);
 			
 			previousImport = imp;
 		}
 
 		return sortedImportsText.toString().strip();
+	}
+
+	/**
+	 * The import block is inserted into an existing document, so it uses the line
+	 * separator that document already uses (rather than the platform separator,
+	 * which would mix line endings when the document was written on another OS).
+	 * Defaults to "\n" when the document is empty or has no line breaks yet.
+	 */
+	private String detectLineSeparator(List<Import> imports) {
+		if (!imports.isEmpty()) {
+			INode node = NodeModelUtils.getNode(imports.get(0));
+			if (node != null && node.getRootNode().getText().contains("\r\n")) {
+				return "\r\n";
+			}
+		}
+		return "\n";
 	}
 
 	public boolean isSorted(List<Import> imports) {

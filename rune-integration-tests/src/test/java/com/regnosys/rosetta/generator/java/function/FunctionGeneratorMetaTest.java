@@ -7,7 +7,6 @@ import com.rosetta.model.lib.RosettaModelObject;
 import com.rosetta.model.lib.meta.FieldWithMeta;
 import com.rosetta.model.lib.meta.Reference;
 import com.rosetta.model.lib.meta.ReferenceWithMeta;
-import com.rosetta.model.metafields.MetaAndTemplateFields;
 import com.rosetta.model.metafields.MetaFields;
 import com.rosetta.util.DottedPath;
 import org.eclipse.xtext.testing.InjectWith;
@@ -30,7 +29,110 @@ public class FunctionGeneratorMetaTest {
     private FunctionGeneratorHelper functionGeneratorHelper;
     @Inject
     private CodeGeneratorTestHelper generatorTestHelper;
-    
+
+    @Test
+    void shouldSupportBaseTypesInChoiceWithGlobalKey() {
+        var model = """
+                metaType key string
+                metaType reference string
+
+                type Base:
+                    [metadata key]
+                    field string (1..1)
+
+                type OptionA extends Base:
+
+                type OptionB extends Base:
+
+                choice SomeChoice:
+                    OptionA
+                    OptionB
+
+                type ResultType:
+                    someChoice SomeChoice (1..1)
+                    [metadata reference]
+
+                func MyFunc:
+                    inputs:
+                        inputChoice SomeChoice (1..1)
+                    output:
+                        result ResultType (1..1)
+
+                    set result -> someChoice:
+                        inputChoice as-key
+                """;
+
+        var code = generatorTestHelper.generateCode(model);
+        var classes = generatorTestHelper.compileToClasses(code);
+        var myFunc = functionGeneratorHelper.createFunc(classes, "MyFunc");
+
+        var optionA = generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model"), "OptionA", Map.of(
+                "field", "test",
+                "meta", MetaFields.builder().setGlobalKey("someGlobalKey").build()
+        ));
+        var inputChoice = generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model"), "SomeChoice", Map.of(
+                "optionA", optionA
+        ));
+
+        var result = functionGeneratorHelper.invokeFunc(myFunc, RosettaModelObject.class, inputChoice);
+
+        var expected = generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model"), "ResultType", Map.of(
+                "someChoice", generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model.metafields"), "ReferenceWithMetaSomeChoice", Map.of(
+                        "globalReference", "someGlobalKey"
+                ))));
+
+        assertEquals(expected, result);
+    }
+
+    @Test
+    void shouldSupportBaseTypesInChoiceWithKey() {
+        var model = """
+                metaType key string
+                metaType reference string
+
+                type Base:
+                    [metadata key]
+                    field string (1..1)
+                
+                type OptionA extends Base:
+                
+                type OptionB extends Base:
+                
+                choice SomeChoice:
+                    OptionA
+                    OptionB
+                
+                type ResultType:
+                    someChoice SomeChoice (1..1)
+                    [metadata reference]
+                
+                func MyFunc:
+                    output:
+                        result ResultType (1..1)
+                
+                    alias someChoice:
+                        SomeChoice { OptionA: OptionA { field: "test" } with-meta { key: "someKey"}, ... }
+                
+                    set result -> someChoice:
+                        someChoice as-key
+                """;
+
+        var code = generatorTestHelper.generateCode(model);
+
+        var classes = generatorTestHelper.compileToClasses(code);
+
+        var myFunc = functionGeneratorHelper.createFunc(classes, "MyFunc");
+
+        var result = functionGeneratorHelper.invokeFunc(myFunc, RosettaModelObject.class);
+
+        var expected = generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model"), "ResultType", Map.of(
+                "someChoice", generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model.metafields"), "ReferenceWithMetaSomeChoice", Map.of(
+                        "externalReference", "someKey"
+                ))));
+
+        assertEquals(expected, result);
+    }
+
     @Test
     void canSetEmptyObjectWithMetaFromFunctionCall() {
         var model = """
@@ -98,104 +200,11 @@ public class FunctionGeneratorMetaTest {
         assertEquals(result, List.of());
     }
 
-    @Test
-    void canGetMetaTemplateFromSuperType() {
-        var model = """
-                metaType key string
-                metaType template string
-        
-                type Foo:
-                    [metadata key]
-                    [metadata template]
-                
-                type Bar extends Foo:
-        
-                func MyFunc:
-        		    inputs:
-        				bar Bar (1..1)
-                    output:
-                        result string (1..1)
-        
-                    set result: bar -> template
-        """;
 
-        var code = generatorTestHelper.generateCode(model);
-        var classes = generatorTestHelper.compileToClasses(code);
-        var myFunc = functionGeneratorHelper.createFunc(classes, "MyFunc");
 
-        var input = generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model"), "Bar", Map.of(
-                        "meta", MetaAndTemplateFields.builder().setTemplate("someTemplate").build()
-                )
-        );
 
-        var result = functionGeneratorHelper.invokeFunc(myFunc, String.class, input);
 
-        assertEquals("someTemplate", result);
-    }
 
-    @Test
-    void canGetMetaTemplate() {
-        var model = """
-                metaType key string
-                metaType template string
-        
-                type Foo:
-                    [metadata key]
-                    [metadata template]
-        
-                func MyFunc:
-        		    inputs:
-        				foo Foo (1..1)
-                    output:
-                        result string (1..1)
-        
-                    set result: foo -> template
-        """;
-
-        var code = generatorTestHelper.generateCode(model);
-        var classes = generatorTestHelper.compileToClasses(code);
-        var myFunc = functionGeneratorHelper.createFunc(classes, "MyFunc");
-
-        var input = generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model"), "Foo", Map.of(
-                        "meta", MetaAndTemplateFields.builder().setTemplate("someTemplate").build()
-                )
-        );
-
-        var result = functionGeneratorHelper.invokeFunc(myFunc, String.class, input);
-
-        assertEquals("someTemplate", result);
-    }
-
-    @Test
-    void canSetMetaTemplate() {
-        var model = """
-                metaType key string
-                metaType template string
-        
-                type Foo:
-                    [metadata key]
-                    [metadata template]
-        
-                func MyFunc:
-                    output:
-                        result Foo (1..1)
-        
-                    set result: Foo {} with-meta { template: "someTemplate" }
-        """;
-
-        var code = generatorTestHelper.generateCode(model);
-        var classes = generatorTestHelper.compileToClasses(code);
-        var myFunc = functionGeneratorHelper.createFunc(classes, "MyFunc");
-
-        var expected = generatorTestHelper.createInstanceUsingBuilder(classes, DottedPath.splitOnDots("com.rosetta.test.model"), "Foo", Map.of(
-                        "meta", MetaAndTemplateFields.builder().setTemplate("someTemplate").build()
-                )
-        );
-
-        var result = functionGeneratorHelper.invokeFunc(myFunc, RosettaModelObject.class);
-
-        assertEquals(expected, result);
-    }
 
     @Test
     void canAccessMetaKeyOnSuperType() {

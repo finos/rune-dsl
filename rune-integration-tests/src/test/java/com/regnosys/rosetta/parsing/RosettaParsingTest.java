@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import com.regnosys.rosetta.rosetta.Schema;
 import com.regnosys.rosetta.rosetta.expression.ListLiteral;
 import com.regnosys.rosetta.rosetta.expression.MapOperation;
 import com.regnosys.rosetta.rosetta.expression.RosettaExistsExpression;
@@ -32,6 +33,33 @@ public class RosettaParsingTest {
     private RosettaTestModelService modelService;
 	@Inject
 	private RosettaValidationTestHelper validationHelper;
+
+	@Test
+	void testDeepFeatureKeyOnFullyKeyedChoice() {
+		assertNoIssues("""
+			metaType key string
+
+			type B:
+				[metadata key]
+				field string (1..1)
+
+			type C:
+				[metadata key]
+				field string (1..1)
+
+			choice A:
+				B
+				C
+
+			func MyFunc:
+				inputs:
+					a A (1..1)
+				output:
+					result string (0..1)
+				set result:
+					a ->> key
+			""");
+	}
 
     @Test
     void testCanSwitchOverTypeFromAnotherNamespace() {
@@ -66,7 +94,7 @@ public class RosettaParsingTest {
 
         modelService.toTestModel(model2, true, model1);
     }
-	
+
 	@Test
 	void testCannotSetEnumAttribute() {
 		assertIssues("""
@@ -83,7 +111,7 @@ public class RosettaParsingTest {
 				ERROR (org.eclipse.xtext.diagnostics.Diagnostic.Linking) 'Couldn't resolve reference to RosettaFeature 'VALUE1'.' at 11:16, length 6, on Segment
 				""");
 	}
-	
+
 	@Test
 	void testRuleReferenceAnnotation() {
 		assertNoIssues("""
@@ -110,7 +138,7 @@ public class RosettaParsingTest {
 				"test"
 			""");
 	}
-	
+
 	@Test
 	void testLabelAnnotation() {
 		assertNoIssues("""
@@ -143,7 +171,7 @@ public class RosettaParsingTest {
 				opt2Attribute int (1..1)
 			""");
 	}
-	
+
 	@Test
 	void testCanOverrideAttributeOfParent() {
 		assertNoIssues("""
@@ -154,7 +182,7 @@ public class RosettaParsingTest {
 				override attr number (1..1)
 		""");
 	}
-	
+
 	@Test
 	void testNamespaceDescription() {
 		assertNoIssues("""
@@ -167,7 +195,24 @@ public class RosettaParsingTest {
 			
 		""");
 	}
-	
+
+	@Test
+	void testSchemaDocumentation() {
+		RosettaTestModel parsedModel = modelService.toTestModel("""
+			namespace test
+			version "1"
+
+			schema fixml XML <"A named serialization schema.">
+		""");
+		Schema schema = parsedModel.getModel().getElements().stream()
+				.filter(Schema.class::isInstance)
+				.map(Schema.class::cast)
+				.findFirst()
+				.orElseThrow();
+
+		assertEquals("A named serialization schema.", schema.getDefinition());
+	}
+
 	@Test
 	void canPassMetadataToFunctions() {
 		assertNoIssues("""
@@ -181,7 +226,7 @@ public class RosettaParsingTest {
 			    set myResult: myInput -> scheme
 		""");
 	}
-	
+
 	@Test
 	void testOnlyExistsInsideFunctionalOperation() {
 		assertNoIssues("""
@@ -199,7 +244,7 @@ public class RosettaParsingTest {
 					then True
 		""");
 	}
-	
+
 	@Test
 	void testMaxCanBeChainedWithThen() {
 		assertNoIssues("""		
@@ -211,7 +256,7 @@ public class RosettaParsingTest {
 					then max
 		""");
 	}
-	
+
 	@Test
 	@Disabled // see issue https://github.com/finos/rune-dsl/issues/524
 	void testPatternLiterals() {
@@ -223,7 +268,7 @@ public class RosettaParsingTest {
              add result: /[a-z]*/
              add result: /\\/\\+/
 	    """);
-	    
+
 		var foo = model.getFunction("Foo");
 		var patterns = foo.getOperations().stream()
 			.map(op -> ((RosettaPatternLiteral) op.getExpression()).getValue().pattern())
@@ -232,7 +277,7 @@ public class RosettaParsingTest {
 		assertEquals("[a-z]*", patterns.get(1));
 		assertEquals("/\\+", patterns.get(2));
 	}
-	
+
 	@Test
 	void testTypeAliases() {
 		assertNoIssues("""
@@ -240,7 +285,7 @@ public class RosettaParsingTest {
 			typeAlias max4String: string(minLength: 1, maxLength: 4)
 		""");
 	}
-	
+
 	@Test
 	void testTypeAliasesWithConditions() {
 		assertNoIssues("""
@@ -254,7 +299,15 @@ public class RosettaParsingTest {
 				condition IsValidCode: Foo(item, domain)
 		""");
 	}
-	
+
+	@Test
+	void testTypeAliasWithSuppressUnusedAnnotation() {
+		assertNoIssues("""
+			typeAlias max4String: string(minLength: 1, maxLength: 4)
+				[suppressUnused]
+		""");
+	}
+
 	@Test
 	void testParametrizedBasicTypes() {
 		assertNoIssues("""
@@ -264,7 +317,7 @@ public class RosettaParsingTest {
 			basicType string(minLength int, maxLength int, pattern pattern)
 		""");
 	}
-	
+
 	void externalRuleReferenceParseTest() {
 		assertNoIssues("""
 			type Foo:
@@ -290,7 +343,7 @@ public class RosettaParsingTest {
 			}
 		""");
 	}
-	
+
 	@Test
 	void ambiguousReferenceAllowed() {
 		var model = modelService.toTestModel("""
@@ -311,7 +364,7 @@ public class RosettaParsingTest {
 		assertInstanceOf(RosettaSymbolReference.class, extractBody);
 		assertEquals(aInput, ((RosettaSymbolReference) extractBody).getSymbol());
 	}
-	
+
 	@Test
 	void nameParsingDoesNotConflictWithScientificNotation() {
 		assertNoIssues("""           
@@ -319,7 +372,7 @@ public class RosettaParsingTest {
              e2 int (1..1)
 	    """);
 	}
-	
+
 	@Test
 	void scientificNotationIsNotTooLoose() {
 		assertIssues("""
@@ -331,7 +384,7 @@ public class RosettaParsingTest {
 		"ERROR (org.eclipse.xtext.diagnostics.Diagnostic.Syntax) 'Character a is neither a decimal digit number, decimal point, nor \"e\" notation exponential mark.' at 7:24, length 4, on RosettaNumberLiteral"
 	    );
 	}
-	
+
 	@Test
 	void canParseScientificNotation() {
 		assertNoIssues("""
@@ -344,7 +397,7 @@ public class RosettaParsingTest {
              add result: 0.e0
 	    """);
 	}
-	
+
 	@Test
 	void testImplicitInput() {
 	    var model = modelService.toTestModel("""
@@ -368,16 +421,16 @@ public class RosettaParsingTest {
                        then False
                        else True and F
 	    """, false);
-	    
+
 	    var foo = model.getType("Foo");
 	    Condition c = foo.getConditions().get(0);
 	    assertEquals(1, c.getAnnotations().size());
 	    assertTrue(c.getExpression() instanceof ThenOperation);
 	    assertTrue(((ThenOperation) c.getExpression()).getFunction().getBody() instanceof RosettaExistsExpression);
-	    
+
 	    validationHelper.assertNoIssues(model.getModel());
 	}
-	
+
 	@Test
 	void testExplicitArguments() {
 	    var model = modelService.toTestModel("""
@@ -389,11 +442,11 @@ public class RosettaParsingTest {
                set result:
                    F(a)
 	    """);
-	    
+
 	    var f = model.getFunction("F");
 	    assertTrue(((RosettaSymbolReference) f.getOperations().get(0).getExpression()).isExplicitArguments());
 	}
-	
+
 	@Test
 	void testMultiExtract() {
 	    var model = modelService.toTestModel("""
@@ -405,7 +458,7 @@ public class RosettaParsingTest {
                        extract [item = False]
                        extract [item = True]
 	    """, false);
-	    
+
 	    var test = model.getFunction("Test");
 	    RosettaExpression expression = test.getOperations().get(0).getExpression();
 	    assertTrue(expression instanceof MapOperation);
@@ -414,7 +467,7 @@ public class RosettaParsingTest {
 	    RosettaExpression list = ((MapOperation) argument).getArgument();
 	    assertTrue(list instanceof ListLiteral);
 	}
-	
+
 	@Test
 	void testOnlyElementInsidePath() {
 		assertNoIssues("""
@@ -433,68 +486,7 @@ public class RosettaParsingTest {
 	                   a -> b only-element -> c
 	    """);
 	}
-	
-	@Test
-	void testClass() {
-		assertNoIssues("""
-			synonym source FpML
-			synonym source FIX
-			
-			type PartyIdentifier: <"The set of [partyId, PartyIdSource] associated with a party.">
-				partyId string (1..1) <"The identifier associated with a party, e.g. the 20 digits LEI code.">
-					[synonym FIX value "PartyID" tag 448]
-					[synonym FpML value "partyId"]
-		""");
-	}
-	
-	@Test
-	void testClassWithEnumReference() {
-		assertNoIssues("""
-			synonym source FpML
-			synonym source FIX
-			
-			type PartyIdentifier: <"Bla">
-				partyId string (1..1) <"Bla">
-					[synonym FIX value "PartyID" tag 448]
-					[synonym FpML value "partyId"]
-				partyIdSource PartyIdSourceEnum (1..1)
-					[synonym FIX value "PartyIDSource" tag 447]
-					[synonym FpML value "PartyIdScheme"]
-			
-			enum PartyIdSourceEnum:
-				LEI <"The Legal Entity Identifier">
-				BIC <"The Bank Identifier Code">
-				MIC
-		""");
-	}
-	
-	@Test
-	void testStandards() {
-		assertNoIssues("""
-			synonym source FIX
-			synonym source FpML
-			synonym source ISO_20022
-			
-			type BasicTypes: <"">
-				partyId string (1..1) <"The identifier associated with a party, e.g. the 20 digits LEI code.">
-					[synonym FIX value "PartyID" tag 448]
-					[synonym FpML value "partyId"]
-					[synonym ISO_20022 value "partyId"]
-		""");
-	}
-	
-	@Test
-	void testSynonymRefs() {
-		assertNoIssues("""
-			synonym source FIX
-			type BasicTypes: <"">
-				partyId string (1..1) <"The identifier associated with a party, e.g. the 20 digits LEI code.">
-					[synonym FIX value "PartyID" tag 448]
-					[synonym FIX value "PartyID" componentID 448]
-					[synonym FIX value "PartyID.value"]
-		""");
-	}
-	
+
 	@Test
 	void testBasicTypes() {
 		assertNoIssues("""
@@ -507,7 +499,7 @@ public class RosettaParsingTest {
 				value10 zonedDateTime (0..1) <"">
 		""");
 	}
-	
+
 	@Test
 	void testEnumRegReferences() {
 		assertNoIssues("""
@@ -518,55 +510,7 @@ public class RosettaParsingTest {
 				NaturalPersonIdentifier <"The natural person identifier.  When constructed according.">
 		""");
 	}
-	
-	@Test
-	void testMultipleSynonyms() {
-		assertNoIssues("""
-			synonym source FpML
-			synonym source FIX
 
-			type PartyIdentifier: <"The set of [partyId, PartyIdSource] associated with a party.">
-				partyId string (1..1) <"The identifier associated with a party, e.g. the 20 digits LEI code.">
-					[synonym FIX value "PartyID" tag 448]
-					[synonym FpML value "partyId"]
-				partyIdSource PartyIdSourceEnum (1..1) <"The reference source for the partyId, e.g. LEI, BIC.">
-					[synonym FIX value "PartyIDSource" tag 447]
-					[synonym FpML value "PartyIdScheme"]
-			enum PartyIdSourceEnum: <"The enumeration values associated with party identifier sources.">
-				LEI <"The Legal Entity Identifier">
-				BIC <"The Bank Identifier Code">
-				MIC <"The ISO 10383 Market Identifier Code, applicable to certain types of execution venues, such as exchanges.">
-		""");
-	}
-
-	@Test
-	void testEnumeration() {
-		assertNoIssues("""
-			synonym source FpML
-			synonym source FIX
-			
-			enum QuoteRejectReasonEnum: <"The enumeration values to qualify the reason as to why a quote has been rejected.">
-				UnknownSymbol
-					[synonym FIX value "1" definition "foo"]
-				ExchangeClosed
-					[synonym FpML value "exchangeClosed" definition "foo" pattern "" ""]
-		""");
-	}
-	
-	@Test
-	void testMultipleOrNoAttributeSynonym() {
-		assertNoIssues("""
-			synonym source FIX
-			synonym source FpML
-			type TradeIdentifier: <"The trade identifier, along with the party that assigned it.">
-				[synonym FpML value "partyTradeIdentifier"]
-				identifyingParty string (1..1) <"The party that assigns the trade identifier">
-				tradeId string (1..1) <"In FIX, the unique ID assigned to the trade entity once it is received or matched by the exchange or central counterparty.">
-					[synonym FIX value "TradeID" tag 1003]
-					[synonym FIX value "SecondaryTradeID" tag 1040]
-		""");
-	}
-	
 	@Test
 	void testDataRuleWithChoice() {
 		assertNoIssues("""
@@ -586,19 +530,7 @@ public class RosettaParsingTest {
 				cer
 		""");
 	}
-	
-	@Test
-	void testAttributeWithReferenceAnchorAndScheme() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo string (1..1)
-					[metadata reference]
-					[metadata scheme]
-					[synonym FpML value "foo" meta "href", "id", "fooScheme"]
-		""");
-	}
-	
+
 	@Test
 	void testChoiceRule() {
 		assertNoIssues("""
@@ -611,7 +543,7 @@ public class RosettaParsingTest {
 				 blue boolean (0..1)
 		""");
 	}
-			
+
 	@Test
 	void testAttributeWithMetadataReferenceAnnotation() {
 		assertNoIssues("""
@@ -622,7 +554,7 @@ public class RosettaParsingTest {
 					[metadata reference]
 		""");
 	}
-	
+
 	@Test
 	void testAttributeWithMetadataIdAnnotation() {
 		assertNoIssues("""
@@ -633,7 +565,7 @@ public class RosettaParsingTest {
 					[metadata id]
 		""");
 	}
-	
+
 	@Test
 	void testAttributeWithMetadataSchemeAnnotation() {
 		assertNoIssues("""
@@ -650,7 +582,7 @@ public class RosettaParsingTest {
 					[metadata reference]
 		""");
 	}
-	
+
 	@Test
 	void testAttributesWithLocationAndAddress() {
 		assertNoIssues("""
@@ -666,238 +598,7 @@ public class RosettaParsingTest {
 					[metadata address "pointsTo"=Foo->foo]
 		""");
 	}
-	
-	@Test
-	void testSynonymsWithPathExpression() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo int (0..1)
-					[synonym FpML value "foo" path "fooPath1"]
-		""");
-	}
-	
-	@Test
-	void synonymsWithHint() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo int (0..1)
-					[synonym FpML hint "myHint"]
-		""");
-	}
-		
-	@Test
-	void testSynonymMappingSetToBoolean() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo boolean (0..1)
-					[synonym FpML set to True when "FooSyn" exists]
-		""");
-	}
-	
-	@Test
-	void testSynonymMappingSetToString() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo string (0..1)
-					[synonym FpML set to "A" when "FooSyn" exists]
-		""");
-	}
-	
-	@Test
-	void testSynonymMappingSetToEnum() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo BarEnum (0..1)
-					[synonym FpML set to BarEnum -> a when "FooSyn" exists]
-			
-			enum BarEnum:
-				a b
-		""");
-	}
-	
-	@Test
-	void testSynonymMappingDefaultToEnum() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo BarEnum (0..1)
-					[synonym FpML value "FooSyn" default to BarEnum -> a]
-			
-			enum BarEnum:
-				a b
-		""");
-	}
-	
-	@Test
-	void testSynonymMappingSetWhenEqualsCondition() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo boolean (0..1)
-					[synonym FpML value "FooSyn" set when "path->to->string" = BarEnum -> a]
-			
-			enum BarEnum:
-				a b
-		""");
-	}
-	
-	@Test
-	void testSynonymMappingSetWhenExistsCondition() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo boolean (0..1)
-				[synonym FpML value "FooSyn" set when "path->to->string" exists]
-		""");
-	}
-	
-	@Test
-	void testSynonymMappingSetWhenIsAbsentCondition() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo boolean (0..1)
-				[synonym FpML value "FooSyn" set when "path->to->string" is absent]
-		""");
-	}
-	
-	@Test
-	void testSynonymMappingMultipleSetToWhenConditions() {
-		assertNoIssues("""
-			synonym source FpML
-			type Foo:
-				foo string (0..1)
-					[synonym FpML
-							set to "1" when "path->to->string" = "Foo",
-							set to "2" when "path->to->enum" = BarEnum -> a,
-							set to "3" when "path->to->string" is absent,
-							set to "4"]
 
-			enum BarEnum: a b
-		""");
-	}
-	
-	@Test
-	void testClassSynonym() {
-		assertNoIssues("""
-			synonym source FpML
-			
-			type Foo:
-				[synonym FpML value "FooSyn"]
-				bar boolean (1..1)
-		""");
-	}
-	
-	@Test
-	void externalSynonymWithMapperShouldParseWithNoErrors() {
-		assertNoIssues("""
-			type Foo:
-				foo string (0..1)
-			
-			synonym source TEST_Base
-			
-			synonym source TEST extends TEST_Base {
-				
-				Foo:
-					+ foo
-						[value "bar" path "baz" mapper "BarToFooMapper"]
-			}
-		""");
-	}
-	
-	@Test
-	void externalSynonymWithFormatShouldParseWithNoErrors() {
-		assertNoIssues("""
-			type Foo:
-				foo date (0..1)
-			
-			synonym source TEST_Base
-			
-			synonym source TEST extends TEST_Base {
-				
-				Foo:
-					+ foo
-						[value "bar" path "baz" dateFormat "MM/dd/yy"]
-			}
-		""");
-	}
-	
-	@Test
-	void externalSynonymWithPattenShouldParseWithNoErrors() {
-		assertNoIssues("""
-			type Foo:
-				foo int (0..1)
-			
-			synonym source TEST_Base
-			
-			synonym source TEST extends TEST_Base {
-				
-				Foo:
-					+ foo
-						[value "bar" path "baz" pattern "([0-9])*.*" "$1"]
-			}
-		""");
-	}
-	
-	@Test
-	void externalEnumSynonymWithPattenShouldParseWithNoErrors() {
-		assertNoIssues("""
-			enum Foo:
-				FOO
-			
-			synonym source TEST_Base
-			
-			synonym source TEST extends TEST_Base {
-			enums	
-				Foo:
-					+ FOO
-						[value "bar" pattern "([0-9])*.*" "/$1"]
-			}
-		""");
-	}
-	
-	@Test
-	void externalSynonymWithMetaShouldParseWithNoErrors() {
-		assertNoIssues("""
-			metaType scheme string
-			
-			type Foo:
-				foo string (0..1)
-				[metadata scheme]
-			
-			synonym source TEST_Base
-			
-			synonym source TEST extends TEST_Base {
-				
-				Foo:
-					+ foo
-						[value "bar" path "baz" meta "barScheme"]
-			}
-		""");
-	}
-	
-	@Test
-	void externalSynonymWithRemoveHtmlShouldParseWithNoErrors() {
-		assertNoIssues("""
-			type Foo:
-				foo string (0..1)
-			
-			synonym source TEST_Base
-			
-			synonym source TEST extends TEST_Base {
-				
-				Foo:
-					+ foo
-						[value "bar" removeHtml]
-			}
-		""");
-	}
-	
 	private void assertIssues(String model, String expectedIssues) {
 		RosettaTestModel parsedModel = modelService.toTestModel(model, false);
 		validationHelper.assertIssues(parsedModel.getModel(), expectedIssues);

@@ -19,9 +19,8 @@ package com.regnosys.rosetta.generator.java.statement;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-import org.eclipse.xtend2.lib.StringConcatenationClient.TargetStringConcatenation;
-
-import com.regnosys.rosetta.generator.TargetLanguageRepresentation;
+import com.regnosys.rosetta.codegen.api.CodeWriter;
+import com.regnosys.rosetta.codegen.api.TargetLanguageRepresentation;
 
 public class JavaStatementList extends ArrayList<JavaStatement> implements TargetLanguageRepresentation {
 	private static final long serialVersionUID = 1L;
@@ -38,11 +37,11 @@ public class JavaStatementList extends ArrayList<JavaStatement> implements Targe
 	}
 
 	@Override
-	public void appendTo(TargetStringConcatenation target) {
+	public void render(CodeWriter out) {
 		for (int i = 0; i < size(); i++) {
-			target.append(get(i));
+			out.write(get(i));
 			if (i < size() - 1) {
-				target.newLine();
+				out.newline();
 			}
 		}
 	}

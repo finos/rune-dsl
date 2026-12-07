@@ -17,8 +17,8 @@ import org.eclipse.xtext.resource.IDerivedStateComputer;
 import org.eclipse.xtext.resource.IResourceDescription;
 import org.eclipse.xtext.resource.XtextResource;
 import org.eclipse.xtext.resource.impl.DefaultResourceDescriptionStrategy;
-import org.eclipse.xtext.serializer.analysis.ContextTypePDAProvider;
-import org.eclipse.xtext.serializer.analysis.IContextTypePDAProvider;
+import org.eclipse.xtext.serializer.ISerializer;
+import org.eclipse.xtext.serializer.impl.Serializer;
 import org.eclipse.xtext.serializer.tokens.ICrossReferenceSerializer;
 import org.eclipse.xtext.service.DispatchingProvider;
 import org.eclipse.xtext.validation.INamesAreUniqueValidationHelper;
@@ -26,8 +26,8 @@ import org.eclipse.xtext.validation.IResourceValidator;
 
 import com.google.inject.Binder;
 import com.regnosys.rosetta.cache.RequestScopedCacheModule;
-import com.regnosys.rosetta.config.RosettaConfiguration;
-import com.regnosys.rosetta.config.file.FileBasedRosettaConfigurationProvider;
+import com.regnosys.rosetta.config.RuneConfiguration;
+import com.regnosys.rosetta.utils.RuneConfigurationHolder;
 import com.regnosys.rosetta.derivedstate.RosettaDerivedStateComputer;
 import com.regnosys.rosetta.formatting2.FormatterRequestWithDefaultPreferencesProvider;
 import com.regnosys.rosetta.formatting2.ResourceFormatterService;
@@ -41,8 +41,8 @@ import com.regnosys.rosetta.parsing.RosettaValueConverterService;
 import com.regnosys.rosetta.resource.RosettaResource;
 import com.regnosys.rosetta.resource.RosettaResourceDescriptionStrategy;
 import com.regnosys.rosetta.scoping.RosettaQualifiedNameProvider;
-import com.regnosys.rosetta.serializer.RosettaContextTypePDAProvider;
 import com.regnosys.rosetta.serializer.RosettaCrossReferenceSerializer;
+import com.regnosys.rosetta.serializer.RosettaSerializer;
 import com.regnosys.rosetta.serialization.RosettaTransientValueService;
 import com.regnosys.rosetta.transgest.ModelLoader;
 import com.regnosys.rosetta.transgest.ModelLoaderImpl;
@@ -125,17 +125,35 @@ public class RosettaRuntimeModule extends AbstractRosettaRuntimeModule {
 		return CachingResourceValidator.class;
 	}
 	
-	public Class<? extends Provider<? extends RosettaConfiguration>> provideRosettaConfiguration() {
-		return FileBasedRosettaConfigurationProvider.class;
+	// RuneConfiguration must be read through the RuneConfigurationHolder at use time so that a
+	// reload of rune-config.yml is visible to every consumer. A direct injection would capture the
+	// value once and silently go stale, so it fails fast with a pointer to the holder instead.
+	public Class<? extends Provider<? extends RuneConfiguration>> provideRuneConfiguration() {
+		return RuneConfigurationHolder.DirectInjectionGuard.class;
 	}
 	
 	public Class<? extends ResourceFormatterService> bindResourceFormatterService() {
 		return XtextResourceFormatter.class;
 	}
 
-	public void configureContextTypePDAProvider(Binder binder) {
-		binder.bind(IContextTypePDAProvider.class).to(RosettaContextTypePDAProvider.class);
-		binder.bind(ContextTypePDAProvider.class).to(RosettaContextTypePDAProvider.class);
+	// Serializing is safe from several threads because RosettaSerializer builds the grammar analysis
+	// once, on one thread, before the first serialization — see SerializerAnalysisWarmUp for what is
+	// unsafe and why sequencing the work closes it rather than guarding each cache.
+	//
+	// Bound under both the interface and the concrete Xtext class. configureSerializer is the binding
+	// that does the work: AbstractRosettaRuntimeModule:105 already points ISerializer at the concrete
+	// Serializer, so without it the concrete class gets a just-in-time instance with no gate, and
+	// injecting the concrete class is not exotic — it is the only way to reach serializeToRegions and
+	// serializeReplacement, which ISerializer does not declare, and XtextResourceFormatter injects it
+	// for exactly that reason. The override below is belt and braces over the generated binding, kept
+	// so that a future edit to it cannot quietly hand out an ungated serializer.
+	@Override
+	public Class<? extends ISerializer> bindISerializer() {
+		return RosettaSerializer.class;
+	}
+
+	public void configureSerializer(Binder binder) {
+		binder.bind(Serializer.class).to(RosettaSerializer.class);
 	}
 
 	public Class<? extends ICrossReferenceSerializer> bindICrossReferenceSerializer() {

@@ -2,7 +2,6 @@ package com.regnosys.rosetta.generator.util;
 
 import java.util.List;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.regnosys.rosetta.rosetta.RosettaModel;
 import org.eclipse.xtext.EcoreUtil2;
@@ -41,6 +40,17 @@ public class RosettaFunctionExtensions {
 	 */
 	public boolean handleAsSpecFunction(Function function) {
 		return function.getOperations().isEmpty() && !isDispatchingFunction(function) && !handleAsEnumFunction(function);
+	}
+
+	/**
+	 * A function that declares an output but sets nothing, so its implementation has to come from outside the
+	 * model. Shared by the {@code codeImplementation} warning and the "never used" editor marker, which have to
+	 * agree on what counts as one.
+	 */
+	public static boolean hasNoBody(Function function) {
+		return function.getOutput() != null
+				&& function.getOutput().getName() != null
+				&& function.getOperations().isEmpty();
 	}
 
 	public boolean handleAsEnumFunction(Function function) {
@@ -136,23 +146,6 @@ public class RosettaFunctionExtensions {
             return List.of();
         }
 		return annotations.stream().filter(it -> "qualification".equals(it.getAnnotation().getName())).toList();
-	}
-	
-	public List<AnnotationRef> getTransformAnnotations(Annotated element) {
-        if(element.getAnnotations() == null || element.getAnnotations().isEmpty()) {
-            return List.of();
-        }
-		return element.getAnnotations().stream()
-			.filter(ecoreUtil::isResolved)
-			.filter(it -> {
-                RosettaModel model = it.getAnnotation().getModel();
-                if (model == null) {
-                    return false;
-                }
-                return "com.rosetta.model".equals(model.getName());
-            })
-			.filter(it -> Stream.of("ingest", "enrich", "projection").anyMatch(transformName -> transformName.equals(it.getAnnotation().getName())))
-			.toList();
 	}
 	
 	public List<AnnotationRef> getCreationAnnotations(Annotated element) {

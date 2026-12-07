@@ -69,10 +69,19 @@ const sidebars: SidebarsConfig = {
         'modelling-components/expressions',
         'modelling-components/data-validation',
         'modelling-components/function',
-        'modelling-components/mapping',
+        'modelling-components/schema',
         'modelling-components/namespace',
         'modelling-components/reporting',
       ],
+    },
+    // Serialization as standalone page (no dropdown)
+    {
+      type: 'doc',
+      id: 'serialization/serialization',
+      label: 'Serialization',
+      customProps: {
+        icon: '/img/rune/icon/Rune-serialisation-pink.svg',
+      },
     },
     {
       type: 'category',
@@ -99,6 +108,14 @@ const sidebars: SidebarsConfig = {
         {
           type: 'doc',
           id: 'developers/contribute-to-rune',
+        },
+        {
+          type: 'doc',
+          id: 'developers/read-only-namespaces',
+        },
+        {
+          type: 'doc',
+          id: 'developers/generated-namespaces',
         },
       ],
     },

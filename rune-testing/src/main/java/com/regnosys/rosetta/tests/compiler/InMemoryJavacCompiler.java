@@ -27,6 +27,7 @@ import java.io.StringReader;
 import java.io.Writer;
 import java.net.JarURLConnection;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
@@ -170,6 +171,10 @@ public class InMemoryJavacCompiler {
 		Map<String, Class<?>> classes = new HashMap<String, Class<?>>();
 		try {
 			for (String className : sourceCodes.keySet()) {
+				if (className.endsWith(".package-info")) {
+					// A package-info with only javadoc compiles to no class file, and there is no class to load
+					continue;
+				}
 				classes.put(className, classLoader.loadClass(className));
 			}
 		} catch (ClassNotFoundException e) {
@@ -238,10 +243,10 @@ public class InMemoryJavacCompiler {
 
 		@Override
 		public String inferBinaryName(Location location, JavaFileObject file) {
-			if (file instanceof JavaFileObjectWithName) {
-				return ((JavaFileObjectWithName) file).getClassName();
-			} else if (file instanceof CompiledCode) {
-				return ((CompiledCode) file).getClassName();
+			if (file instanceof JavaFileObjectWithName fileWithName) {
+				return fileWithName.getClassName();
+			} else if (file instanceof CompiledCode compiledCode) {
+				return compiledCode.getClassName();
 			} else { // if it's not CustomJavaFileObject, then it's coming from standard file manager
 						// - let it handle the file
 				return super.inferBinaryName(location, file);
@@ -271,12 +276,28 @@ public class InMemoryJavacCompiler {
 		}
 
 		private Collection<JavaFileObject> listUnder(String packageName, URL packageFolderURL) {
-			File directory = new File(packageFolderURL.getFile());
+			File directory = toFile(packageFolderURL);
 			if (directory.isDirectory()) { // browse local .class files - useful for local execution
 				return processDir(packageName, directory);
 			} else { // browse a jar file
 				return processJar(packageFolderURL);
 			} // maybe there can be something else for more involved class loaders
+		}
+
+		/**
+		 * URL.getFile() keeps URL escaping (a space becomes %20), which produces a
+		 * File that does not exist on disk. Convert via the URI instead; non-file
+		 * URLs (e.g. jar:) yield a non-directory placeholder, as before.
+		 */
+		private File toFile(URL url) {
+			if (!"file".equals(url.getProtocol())) {
+				return new File(url.getFile());
+			}
+			try {
+				return new File(url.toURI());
+			} catch (URISyntaxException e) {
+				return new File(url.getFile());
+			}
 		}
 
 		private List<JavaFileObject> processJar(URL packageFolderURL) {
@@ -406,8 +427,7 @@ public class InMemoryJavacCompiler {
 	        CharSequence charContent = getCharContent(ignoreEncodingErrors);
 	        if (charContent == null)
 	            throw new UnsupportedOperationException();
-	        if (charContent instanceof CharBuffer) {
-	            CharBuffer buffer = (CharBuffer)charContent;
+	        if (charContent instanceof CharBuffer buffer) {
 	            if (buffer.hasArray())
 	                return new CharArrayReader(buffer.array());
 	        }

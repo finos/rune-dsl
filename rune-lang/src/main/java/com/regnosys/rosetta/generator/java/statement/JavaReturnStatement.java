@@ -16,8 +16,7 @@
 
 package com.regnosys.rosetta.generator.java.statement;
 
-import org.eclipse.xtend2.lib.StringConcatenationClient.TargetStringConcatenation;
-
+import com.regnosys.rosetta.codegen.api.CodeWriter;
 import com.regnosys.rosetta.generator.java.statement.builder.JavaExpression;
 
 /**
@@ -35,9 +34,7 @@ public class JavaReturnStatement extends JavaStatement {
 	}
 
 	@Override
-	public void appendTo(TargetStringConcatenation target) {
-		target.append("return ");
-		target.append(this.expression);
-		target.append(";");
+	public void render(CodeWriter out) {
+		out.write("return ", expression, ";");
 	}
 }

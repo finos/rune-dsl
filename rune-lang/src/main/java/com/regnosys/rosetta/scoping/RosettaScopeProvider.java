@@ -12,12 +12,11 @@ import com.regnosys.rosetta.rosetta.RosettaAttributeReference;
 import com.regnosys.rosetta.rosetta.RosettaEnumValueReference;
 import com.regnosys.rosetta.rosetta.RosettaEnumeration;
 import com.regnosys.rosetta.rosetta.RosettaExternalClass;
-import com.regnosys.rosetta.rosetta.RosettaExternalEnum;
-import com.regnosys.rosetta.rosetta.RosettaExternalEnumValue;
 import com.regnosys.rosetta.rosetta.RosettaExternalRegularAttribute;
 import com.regnosys.rosetta.rosetta.RosettaModel;
 import com.regnosys.rosetta.rosetta.RosettaTypeAlias;
 import com.regnosys.rosetta.rosetta.TypeCall;
+import com.regnosys.rosetta.rosetta.expression.AsOperation;
 import com.regnosys.rosetta.rosetta.expression.ChoiceOperation;
 import com.regnosys.rosetta.rosetta.expression.ConstructorKeyValuePair;
 import com.regnosys.rosetta.rosetta.expression.InlineFunction;
@@ -33,19 +32,17 @@ import com.regnosys.rosetta.rosetta.simple.AnnotationPath;
 import com.regnosys.rosetta.rosetta.simple.AnnotationRef;
 import com.regnosys.rosetta.rosetta.simple.Attribute;
 import com.regnosys.rosetta.rosetta.simple.Condition;
-import com.regnosys.rosetta.rosetta.simple.Data;
 import com.regnosys.rosetta.rosetta.simple.Function;
 import com.regnosys.rosetta.rosetta.simple.FunctionDispatch;
 import com.regnosys.rosetta.rosetta.simple.Operation;
 import com.regnosys.rosetta.rosetta.simple.Segment;
 import com.regnosys.rosetta.rosetta.simple.ShortcutDeclaration;
+import com.regnosys.rosetta.rosetta.RosettaFeature;
 import com.regnosys.rosetta.types.*;
+import com.regnosys.rosetta.types.RMetaAttribute;
 import com.regnosys.rosetta.utils.DeepFeatureCallUtil;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 
 import jakarta.inject.Inject;
 import org.eclipse.emf.ecore.EObject;
@@ -58,6 +55,7 @@ import org.eclipse.xtext.scoping.Scopes;
 import org.eclipse.xtext.scoping.impl.FilteringScope;
 import org.eclipse.xtext.scoping.impl.ImportNormalizer;
 import org.eclipse.xtext.scoping.impl.ImportedNamespaceAwareLocalScopeProvider;
+import org.eclipse.xtext.util.IResourceScopeCache;
 import org.eclipse.xtext.util.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -96,8 +94,12 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 	private DeepFeatureCallUtil deepFeatureCallUtil;
 	@Inject
 	private RObjectFactory rObjectFactory;
-	@Inject 
+	@Inject
 	private RosettaBuiltinsService builtinsService;
+	@Inject
+	private IResourceScopeCache resourceScopeCache;
+
+	private static final String SERIALIZATION_FORMAT_ENUM_CACHE_KEY = "rune.serializationFormatEnum";
 	
 	@Override
 	public IScope getScope(EObject context, EReference reference) {
@@ -110,6 +112,12 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 					}
 					return IScope.NULLSCOPE;
 				}
+			} else if (reference.equals(SCHEMA__FORMAT)) {
+				// A schema's format refers to a value of the built-in SerializationFormat enum.
+				return Scopes.scopeFor(serializationFormatValues(context));
+			} else if (reference.equals(TRANSFORM_ANNOTATION__REF)) {
+				// A transform annotation's ref is either a SerializationFormat value or a named Schema.
+				return Scopes.scopeFor(serializationFormatValues(context), super.getScope(context, reference));
 			} else if (reference.equals(ROSETTA_FEATURE_CALL__FEATURE)) {
 				if (context instanceof RosettaFeatureCall featureCall) {
 					return createExtendedFeatureScope(featureCall.getReceiver(), typeProvider.getRMetaAnnotatedType(featureCall.getReceiver()));
@@ -117,7 +125,7 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 				return IScope.NULLSCOPE;
 			} else if (reference.equals(ROSETTA_DEEP_FEATURE_CALL__FEATURE)) {
 				if (context instanceof RosettaDeepFeatureCall deepFeatureCall) {
-					return createDeepFeatureScope(typeProvider.getRMetaAnnotatedType(deepFeatureCall.getReceiver()).getRType());
+					return createDeepFeatureScope(typeProvider.getRMetaAnnotatedType(deepFeatureCall.getReceiver()).getRType(), deepFeatureCall);
 				}
 				return IScope.NULLSCOPE;
 			} else if (reference.equals(CHOICE_OPERATION__ATTRIBUTES)) {
@@ -155,8 +163,8 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 					var features = ecoreUtil.allFeaturesExcludingEnumValues(receiverType, context);
 					
 					// We also want to allow the scope provider to return the meta for the type of the attribute (e.g., metadata key)
-					if (receiverType.getRType() instanceof RDataType) {
-						features = Iterables.concat(features, ecoreUtil.getMetaDescriptions(((RDataType)receiverType.getRType()).getMetaAttributes(), context));
+					if (receiverType.getRType() instanceof RDataType data) {
+						features = Iterables.concat(features, ecoreUtil.getMetaDescriptions(data.getMetaAttributes(), context));
 					}
 					
 					return Scopes.scopeFor(features);
@@ -188,7 +196,7 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 			} else if (reference.equals(ANNOTATION_DEEP_PATH__ATTRIBUTE)) {
 				if (context instanceof AnnotationDeepPath adp) {
 					var t = typeProvider.getRMetaAnnotatedType(adp.getReceiver());
-					return createDeepFeatureScope(t.getRType());
+					return createDeepFeatureScope(t.getRType(), adp);
 				}
 				return IScope.NULLSCOPE;
 			} else if (reference.equals(ROSETTA_SYMBOL_REFERENCE__SYMBOL)) {
@@ -237,16 +245,8 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 				return IScope.NULLSCOPE;
 			} else if (reference.equals(ROSETTA_EXTERNAL_REGULAR_ATTRIBUTE__ATTRIBUTE_REF)) {
 				if (context instanceof RosettaExternalRegularAttribute) {
-					var classRef = ((RosettaExternalClass)context.eContainer()).getTypeRef();
-					if (classRef instanceof Data data)
-						return Scopes.scopeFor(Iterables.filter(Iterables.transform(rObjectFactory.buildRDataType(data).getAllAttributes(), RAttribute::getEObject), Objects::nonNull));
-				}
-				return IScope.NULLSCOPE;
-			} else if (reference.equals(ROSETTA_EXTERNAL_ENUM_VALUE__ENUM_REF)) {
-				if (context instanceof RosettaExternalEnumValue) {
-					var typeRef = ((RosettaExternalEnum)context.eContainer()).getTypeRef();
-					if (typeRef instanceof RosettaEnumeration enumRef)
-						return Scopes.scopeFor(rObjectFactory.buildREnumType(enumRef).getAllEnumValues());
+					var data = ((RosettaExternalClass) context.eContainer()).getData();
+					return Scopes.scopeFor(Iterables.filter(Iterables.transform(rObjectFactory.buildRDataType(data).getAllAttributes(), RAttribute::getEObject), Objects::nonNull));
 				}
 				return IScope.NULLSCOPE;
 			} else if (reference.equals(ANNOTATION_REF__ATTRIBUTE)) {
@@ -260,22 +260,21 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 					return Scopes.scopeFor(functionExtensions.getInputs(fd));
 				}
 				return IScope.NULLSCOPE;
-			} else if (reference.equals(ROSETTA_EXTERNAL_RULE_SOURCE__SUPER_SOURCES)) {
-				return filteredScope(defaultScope(context, reference), it -> it.getEClass().equals(ROSETTA_EXTERNAL_RULE_SOURCE));
-			} else if (reference.equals(SWITCH_CASE_GUARD__REFERENCE_GUARD)) {
+				} else if (reference.equals(ROSETTA_EXTERNAL_RULE_SOURCE__SUPER_SOURCE)) {
+					return filteredScope(defaultScope(context, reference), it -> it.getEClass().equals(ROSETTA_EXTERNAL_RULE_SOURCE));
+				} else if (reference.equals(SWITCH_CASE_GUARD__REFERENCE_GUARD)) {
 				if (context instanceof SwitchCaseGuard guard) {
 					var argumentType = typeSystem.stripFromTypeAliases(typeProvider.getRMetaAnnotatedType(guard.getCase().getSwitchOperation().getArgument()).getRType());
 					if (argumentType instanceof REnumType argEnumType) {
 					   return Scopes.scopeFor(argEnumType.getAllEnumValues());
-					} else if (argumentType instanceof RChoiceType argChoiceType) {
-						return Scopes.scopeFor(Iterables.transform(argChoiceType.getAllOptions(), RChoiceOption::getEObject));
-					} else if (argumentType instanceof RDataType) {
-                        // TODO: find an efficient way to only include subtypes to improve auto-completion... E.g., by adding supertype info in the resource description?
-						// Once done succesfully: remove validation.
-                        return filteredScope(defaultScope(context, reference), it -> it.getEClass().equals(DATA));
-					} else {
-                        return IScope.NULLSCOPE;
-                    }
+					}
+					return getChoiceOrDataTargetScope(argumentType, context, reference);
+				}
+			} else if (reference.equals(AS_OPERATION__TYPE)) {
+				if (context instanceof AsOperation op) {
+					// `as` shares the choice-option / data-subtype target representation with `switch`.
+					var argumentType = typeSystem.stripFromTypeAliases(typeProvider.getRMetaAnnotatedType(op.getArgument()).getRType());
+					return getChoiceOrDataTargetScope(argumentType, context, reference);
 				}
 			} else if (reference.equals(WITH_META_ENTRY__KEY)) {
 				if (context instanceof WithMetaEntry) {
@@ -373,6 +372,21 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 	private IScope defaultScope(EObject object, EReference reference) {
 		return super.getScope(object, reference);
 	}
+
+	private Iterable<? extends EObject> serializationFormatValues(EObject context) {
+		RosettaModel basicTypes = builtinsService.getBasicTypesModel(context.eResource().getResourceSet());
+		// The built-in SerializationFormat enum is stable, so its lookup is cached per basictypes resource.
+		RosettaEnumeration serializationFormat = resourceScopeCache.get(SERIALIZATION_FORMAT_ENUM_CACHE_KEY,
+				basicTypes.eResource(), () -> {
+					for (var element : basicTypes.getElements()) {
+						if (element instanceof RosettaEnumeration e && "SerializationFormat".equals(e.getName())) {
+							return e;
+						}
+					}
+					return null;
+				});
+		return serializationFormat == null ? Collections.emptyList() : serializationFormat.getEnumValues();
+	}
 	
 	@Override
 	protected IScope getLocalElementsScope(IScope parent, final EObject context,
@@ -411,7 +425,23 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 	private IScope filteredScope(IScope scope, Predicate<IEObjectDescription> filter) {
 		return new FilteringScope(scope, filter);
 	}
-	
+
+	/**
+	 * The scope of valid narrowing targets for a choice or data argument, shared by the `switch` and `as`
+	 * operators: for a choice type, its (nested) options; for a data type, all data types (subtype
+	 * restriction is left to validation / content assist).
+	 */
+	private IScope getChoiceOrDataTargetScope(RType argumentType, EObject context, EReference reference) {
+		if (argumentType instanceof RChoiceType argChoiceType) {
+			return Scopes.scopeFor(Iterables.transform(argChoiceType.getAllOptions(), RChoiceOption::getEObject));
+		} else if (argumentType instanceof RDataType) {
+			// TODO: find an efficient way to only include subtypes to improve auto-completion... E.g., by adding supertype info in the resource description?
+			// Once done succesfully: remove validation.
+			return filteredScope(defaultScope(context, reference), it -> it.getEClass().equals(DATA));
+		}
+		return IScope.NULLSCOPE;
+	}
+
 	private IScope createExtendedFeatureScope(EObject receiver, RMetaAnnotatedType metaReceiverType) {
 		var receiverType = metaReceiverType.getRType();
 		if (receiverType instanceof REnumType enumType) {
@@ -424,12 +454,19 @@ public class RosettaScopeProvider extends ImportedNamespaceAwareLocalScopeProvid
 	}
 
 
-	private IScope createDeepFeatureScope(RType receiverType) {
-		RType t = receiverType;
-		if (receiverType instanceof RChoiceType choice) {
-			t = choice.asRDataType();
+	private IScope createDeepFeatureScope(RType receiverType, EObject context) {
+		receiverType = typeSystem.stripFromTypeAliases(receiverType);
+		if (receiverType instanceof RChoiceType choiceType) {
+			RDataType dataView = choiceType.asRDataType();
+			IScope attributeScope = Scopes.scopeFor(Iterables.filter(Iterables.transform(deepFeatureCallUtil.findDeepFeatures(dataView), RAttribute::getEObject), Objects::nonNull));
+			if (choiceType.hasImpliedKey()) {
+				// Surface the `key` meta-feature so `someChoice ->> key` links when every leaf option is keyed.
+				List<RosettaFeature> keyMeta = ecoreUtil.getMetaDescriptions(Set.of("key"), context);
+				return Scopes.scopeFor(keyMeta, attributeScope);
+			}
+			return attributeScope;
 		}
-		if (t instanceof RDataType dt) {
+		if (receiverType instanceof RDataType dt) {
 			return Scopes.scopeFor(Iterables.filter(Iterables.transform(deepFeatureCallUtil.findDeepFeatures(dt), RAttribute::getEObject), Objects::nonNull));
 		}
 		return IScope.NULLSCOPE;

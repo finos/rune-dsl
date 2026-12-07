@@ -5,12 +5,12 @@ import jakarta.inject.Inject;
 import com.regnosys.rosetta.rosetta.RosettaEnumeration;
 import com.regnosys.rosetta.rosetta.RosettaFeature;
 import com.regnosys.rosetta.rosetta.RosettaRecordType;
-import com.regnosys.rosetta.rosetta.RosettaSynonym;
 import com.regnosys.rosetta.rosetta.expression.ChoiceOperation;
 import com.regnosys.rosetta.rosetta.expression.OneOfOperation;
 import com.regnosys.rosetta.rosetta.simple.Attribute;
 import com.regnosys.rosetta.rosetta.simple.Condition;
 import com.regnosys.rosetta.rosetta.simple.Data;
+import com.regnosys.rosetta.types.RAliasType;
 import com.regnosys.rosetta.types.RAttribute;
 import com.regnosys.rosetta.types.RChoiceType;
 import com.regnosys.rosetta.types.RDataType;
@@ -40,13 +40,10 @@ import com.regnosys.rosetta.rosetta.simple.AnnotationRef;
 
 import java.util.function.Predicate;
 import com.regnosys.rosetta.types.RMetaAttribute;
-import org.eclipse.xtext.EcoreUtil2;
 
 import com.google.common.collect.Iterables;
-import com.regnosys.rosetta.rosetta.ExternalAnnotationSource;
 import com.regnosys.rosetta.rosetta.RosettaEnumValue;
 import com.regnosys.rosetta.rosetta.RosettaExternalClass;
-import com.regnosys.rosetta.rosetta.RosettaExternalSynonymSource;
 import java.util.stream.Collectors;
 import com.regnosys.rosetta.rosetta.RosettaExternalRuleSource;
 
@@ -84,10 +81,12 @@ public class RosettaEcoreUtil {
 	}
 	
 	public Iterable<? extends RosettaFeature> allFeaturesExcludingEnumValues(RType t, ResourceSet resourceSet) {
-		if (t instanceof RDataType) {
-			return Iterables.transform(((RDataType) t).getAllAttributes(), RAttribute::getEObject);
-		} else if (t instanceof RChoiceType) {
-			return allFeaturesExcludingEnumValues(((RChoiceType) t).asRDataType(), resourceSet);
+		if (t instanceof RDataType data) {
+			return Iterables.transform(data.getAllAttributes(), RAttribute::getEObject);
+		} else if (t instanceof RChoiceType choice) {
+			return allFeaturesExcludingEnumValues(choice.asRDataType(), resourceSet);
+		} else if (t instanceof RAliasType alias) {
+			return allFeaturesExcludingEnumValues(alias.getRefersTo(), resourceSet);
 		} else if (t instanceof RRecordType) {
 			if (resourceSet != null) {
 				return builtins.toRosettaType(t, RosettaRecordType.class, resourceSet).getFeatures();
@@ -107,19 +106,23 @@ public class RosettaEcoreUtil {
 	 */
     public List<RosettaFeature> getMetaDescriptions(List<RMetaAttribute> metaAttributes, EObject context) {
     	Set<String> metaNames = metaAttributes.stream().map(RMetaAttribute::getName).collect(Collectors.toSet());
- 		if (!metaNames.isEmpty()) {
- 			List<RosettaFeature> result = new ArrayList<>();
- 			for (var mt : configs.findMetaTypes(metaNames, context)) {
-				EObject resolved = EcoreUtil.resolve(mt.getEObjectOrProxy(), context);
-				if (resolved instanceof RosettaFeature) {
-					result.add((RosettaFeature) resolved);
-				}
- 			}
- 			return result;
- 		}
- 		return Collections.emptyList();
+ 		return getMetaDescriptions(metaNames, context);
  	}
-	
+
+	 public List<RosettaFeature> getMetaDescriptions(Set<String> metaNames, EObject context) {
+		 if (!metaNames.isEmpty()) {
+			 List<RosettaFeature> result = new ArrayList<>();
+			 for (var mt : configs.findMetaTypes(metaNames, context)) {
+				 EObject resolved = EcoreUtil.resolve(mt.getEObjectOrProxy(), context);
+				 if (resolved instanceof RosettaFeature feature) {
+					 result.add(feature);
+				 }
+			 }
+			 return result;
+		 }
+		 return Collections.emptyList();
+	 }
+
 	@Deprecated // Use RDataType#getAllSuperTypes instead
 	public List<Data> getAllSuperTypes(Data data) {
 		Set<Data> reversedResult = new LinkedHashSet<>();
@@ -166,8 +169,7 @@ public class RosettaEcoreUtil {
 	
 	public Attribute getParentAttribute(Attribute attr) {
 		EObject container = attr.eContainer();
-		if (container instanceof Data) {
-			Data t = (Data) container;
+		if (container instanceof Data t) {
 			Set<Data> visited = new HashSet<>();
 			visited.add(t);
 			Data st = t.getSuperType();
@@ -185,7 +187,7 @@ public class RosettaEcoreUtil {
 		return null;
 	}
 	public List<EObject> getParentsOfExternalType(RosettaExternalClass externalType) {
-		ExternalAnnotationSource source = EcoreUtil2.getContainerOfType(externalType, ExternalAnnotationSource.class);
+		RosettaExternalRuleSource source = externalType.getSource();
 		if (source == null) {
 			return Collections.emptyList();
 		}
@@ -200,21 +202,19 @@ public class RosettaEcoreUtil {
 			}
 		}
 		
-		List<ExternalAnnotationSource> superSources = getSuperSources(source);
-		if (superSources.isEmpty()) {
+		RosettaExternalRuleSource superSource = source.getSuperSource();
+		if (superSource == null) {
 			parents.add(type);
 		} else {
-			Set<ExternalAnnotationSource> visitedSources = new HashSet<>();
+			Set<RosettaExternalRuleSource> visitedSources = new HashSet<>();
 			visitedSources.add(source);
 			Data stop = superTypeInSource == null ? null : superTypeInSource.getData();
-			superSources.forEach(it ->
-				collectParentsOfTypeInSource(parents, type, stop, it, visitedSources)
-			);
+			collectParentsOfTypeInSource(parents, type, stop, superSource, visitedSources);
 		}
 				
 		return new ArrayList<>(parents);
 	}
-	private void collectParentsOfTypeInSource(Set<EObject> parents, Data type, Data stop, ExternalAnnotationSource currentSource, Set<ExternalAnnotationSource> visitedSources) {
+	private void collectParentsOfTypeInSource(Set<EObject> parents, Data type, Data stop, RosettaExternalRuleSource currentSource, Set<RosettaExternalRuleSource> visitedSources) {
 		if (!visitedSources.add(currentSource)) {
 			return;
 		}
@@ -223,8 +223,8 @@ public class RosettaEcoreUtil {
 		if (superTypeInSource != null) {
 			parents.add(superTypeInSource);
 		}
-		List<ExternalAnnotationSource> superSources = getSuperSources(currentSource);
-		if (superSources.isEmpty()) {
+		RosettaExternalRuleSource superSource = currentSource.getSuperSource();
+		if (superSource == null) {
 			parents.add(type);
 		} else {
 			Data newStop;
@@ -233,12 +233,10 @@ public class RosettaEcoreUtil {
 			} else {
 				newStop = stop;
 			}
-			superSources.forEach(it ->
-				collectParentsOfTypeInSource(parents, type, newStop, it, visitedSources)
-			);
+			collectParentsOfTypeInSource(parents, type, newStop, superSource, visitedSources);
 		}
 	}
-	private RosettaExternalClass findSuperTypeInSource(Data type, Data stop, ExternalAnnotationSource source) {
+	private RosettaExternalClass findSuperTypeInSource(Data type, Data stop, RosettaExternalRuleSource source) {
 		Set<Data> visitedTypes = new HashSet<>();
 		Data current = type;
 		
@@ -252,29 +250,6 @@ public class RosettaEcoreUtil {
 		}
 		return null;
 	}
-	private List<ExternalAnnotationSource> getSuperSources(ExternalAnnotationSource source) {
-		if (source instanceof RosettaExternalSynonymSource) {
-			return ((RosettaExternalSynonymSource) source).getSuperSources().stream()
-					.filter(s -> s instanceof ExternalAnnotationSource)
-					.map(s -> (ExternalAnnotationSource) s)
-					.toList();
-		} else if (source instanceof RosettaExternalRuleSource) {
-			return ((RosettaExternalRuleSource) source).getSuperSources();
-		} else {
-			return Collections.emptyList();
-		}
-	}
-	
-	
-	public Set<RosettaSynonym> getAllSynonyms(RosettaSynonym s) {
-		return doGetSynonyms(s, new LinkedHashSet<>());
-	}
-		
-	private Set<RosettaSynonym> doGetSynonyms(RosettaSynonym s, Set<RosettaSynonym> seenSynonyms) {
-		if(s != null && seenSynonyms.add(s)) 
-			doGetSynonyms(s, seenSynonyms);
-		return seenSynonyms;
-	}
 	
 	@Deprecated
 	public Iterable<AnnotationRef> metaAnnotations(Annotated it) {
@@ -287,16 +262,11 @@ public class RosettaEcoreUtil {
 		return !isTypeMeta(name);
 	}
 	public boolean isTypeMeta(String name) {
-		return "key".equals(name) || "template".equals(name);
+		return "key".equals(name);
 	}
 	@Deprecated
 	public boolean hasKeyedAnnotation(Annotated it) {
 		return metaAttributeExists(it, attr -> "key".equals(attr.getName()));
-	}
-	
-	@Deprecated
-	public boolean hasTemplateAnnotation(Annotated it) {
-		return metaAttributeExists(it, attr -> "template".equals(attr.getName()));
 	}
 	
 	@Deprecated

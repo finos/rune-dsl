@@ -14,6 +14,7 @@ import com.regnosys.rosetta.validation.expression.ParseOperationValidator;
    	RosettaSimpleValidator.class,
    	ReportValidator.class,
    	TypeValidator.class,
+   	TypeAliasValidator.class,
    	AttributeValidator.class,
    	ParseOperationValidator.class,
    	EnumValidator.class,
@@ -23,6 +24,7 @@ import com.regnosys.rosetta.validation.expression.ParseOperationValidator;
     FunctionExtensionValidator.class,
     ExperimentalFeatureValidator.class,
 	ConditionValidator.class,
+	SchemaValidator.class,
 })
 public class RosettaValidator extends AbstractRosettaValidator {
 

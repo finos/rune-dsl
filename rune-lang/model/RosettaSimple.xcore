@@ -7,13 +7,12 @@ package com.regnosys.rosetta.rosetta.simple
 
 import com.regnosys.rosetta.rosetta.RosettaSymbol
 import com.regnosys.rosetta.rosetta.RosettaCallableWithArgs
-import com.regnosys.rosetta.rosetta.RosettaClassSynonym
 import com.regnosys.rosetta.rosetta.RosettaDefinable
 import com.regnosys.rosetta.rosetta.RosettaDocReference
 import com.regnosys.rosetta.rosetta.RosettaEnumValueReference
 import com.regnosys.rosetta.rosetta.RosettaNamed
 import com.regnosys.rosetta.rosetta.RosettaRootElement
-import com.regnosys.rosetta.rosetta.RosettaSynonym
+import com.regnosys.rosetta.rosetta.SchemaOrFormat
 import com.regnosys.rosetta.rosetta.RosettaTypeWithConditions
 import com.regnosys.rosetta.rosetta.RosettaTypedFeature
 import com.regnosys.rosetta.rosetta.RosettaRule
@@ -56,6 +55,21 @@ class AnnotationRef {
 	contains AnnotationQualifier[] qualifiers
 }
 
+enum TransformKind {
+	INGEST as "ingest"
+	ENRICH as "enrich"
+	PROJECTION as "projection"
+}
+
+/*
+ * A transform annotation on a function, e.g. `[ingest fixml]`, `[projection XML]` or `[enrich]`.
+ * `ref` (absent for `enrich`) points at a `Schema` or a `SerializationFormat` value.
+ */
+class TransformAnnotation {
+	TransformKind kind
+	refers SchemaOrFormat ref
+}
+
 interface BuiltinAnnotation extends RosettaNamed {
 }
 interface BuiltinAnnotationWithPath extends BuiltinAnnotation {
@@ -92,7 +106,6 @@ interface AssignPathRoot extends RosettaSymbol {
 class Attribute extends RosettaTypedFeature, RosettaDefinable, Annotated, References, AssignPathRoot {
 	boolean override
 	contains RosettaCardinality card
-	contains RosettaSynonym[] synonyms
 	contains RuleReferenceAnnotation[] ruleReferences
 	contains LabelAnnotation[] labels
 }
@@ -100,7 +113,6 @@ class Attribute extends RosettaTypedFeature, RosettaDefinable, Annotated, Refere
 
 class Data extends RosettaTypeWithConditions, RootElement, References, SwitchCaseTarget {
 	refers Data superType
-	contains RosettaClassSynonym[] synonyms
 	contains Attribute[] attributes
 	
 	op boolean hasSuperType() {
@@ -159,6 +171,7 @@ class ChoiceOption extends Attribute, SwitchCaseTarget {
 
 class Function extends RootElement, RosettaNamed, RosettaCallableWithArgs, References {
 	refers Function superFunction
+	contains TransformAnnotation[] transform
 	contains Attribute[] inputs
 	contains Attribute output
 	contains ShortcutDeclaration[] shortcuts opposite function

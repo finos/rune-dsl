@@ -25,11 +25,11 @@ variables:
   
   # Keywords indicating the start of a root element are split in three categories:
   # - keywords that may also be used as an identifier (e.g., `version`),
-  # - keywords that may also be used as another keyword in a certain context (e.g., `synonym`),
+  # - keywords that may also be used as another keyword in a certain context (e.g., `rule`),
   # - keywords that are unambiguous, i.e., all other keywords indicating the start of a root element.
   identifiersConflictingWithNamespace: '{{wordStart}}(scope|version){{wordEnd}}'
-  ambiguousRootStart: '{{wordStart}}(synonym|rule){{wordEnd}}'
-  unambiguousRootStart: '{{wordStart}}(namespace|import|isEvent|isProduct|body|corpus|segment|basicType|recordType|typeAlias|library|reporting|eligibility|metaType|report|annotation|enum|type|choice|func){{wordEnd}}'
+  ambiguousRootStart: '{{wordStart}}rule{{wordEnd}}'
+  unambiguousRootStart: '{{wordStart}}(namespace|import|isEvent|isProduct|body|corpus|segment|basicType|recordType|typeAlias|library|reporting|eligibility|metaType|report|annotation|enum|type|choice|func|schema){{wordEnd}}'
   rootStart: '{{ambiguousRootStart}}|{{unambiguousRootStart}}'
   namespaceEnd: (?={{identifiersConflictingWithNamespace}}|{{ambiguousRootStart}}|{{unambiguousRootStart}})
   rootEnd: (?={{ambiguousRootStart}}|{{unambiguousRootStart}})
@@ -39,11 +39,9 @@ variables:
   functionalOperation: '{{wordStart}}(reduce|filter|extract|sort|min|max){{wordEnd}}'
   listOperationWord: '{{functionalOperation}}|{{wordStart}}(single|multiple|exists|is|absent|only-element|count|flatten|distinct|reverse|first|last|sum){{wordEnd}}'
   listOperation: ->>|->|{{listOperationWord}}
-  synonymAnnotationSimpleSection: '{{wordStart}}(value|meta|definition|pattern|removeHtml|dateFormat|mapper|hint|merge|condition-func|condition-path){{wordEnd}}'
-  synonymAnnotationSection: '{{synonymAnnotationSimpleSection}}|{{wordStart}}(set){{wordEnd}}'
-  synonymAnnotationSectionEnd: (?={{synonymAnnotationSection}})|(?=\])|{{rootEnd}}
   docReferenceAnnotationSection: '{{wordStart}}(rationale|rationale_author|structured_provision|provision|reportedField){{wordEnd}}'
   docReferenceAnnotationSectionEnd: (?={{docReferenceAnnotationSection}}|\])|{{sectionEnd}}
+  reportSectionStart: '{{wordStart}}(in|from|when|with){{wordEnd}}'
   expressionEndIgnoringComma: '(?=\)|\]|\})|(?={{wordStart}}to{{wordEnd}}\s)|{{sectionEnd}}'
   expressionEnd: '(?=,)|{{expressionEndIgnoringComma}}'
   functionalOperationEnd: (?={{listOperation}}|{{wordStart}}(else|then){{wordEnd}})|{{expressionEnd}}
@@ -149,7 +147,7 @@ repository:
           - include: '#rosettaRecordType'
           - include: '#rosettaTypeAlias'
           - include: '#rosettaLibraryFunction'
-          - include: '#rosettaAnnotationSource'
+          - include: '#rosettaExternalRuleSource'
           - include: '#rosettaRule'
           - include: '#rosettaMetaType'
           - include: '#rosettaReport'
@@ -158,6 +156,7 @@ repository:
           - include: '#typeDeclaration'
           - include: '#choiceDeclaration'
           - include: '#functionDeclaration'
+          - include: '#rosettaSchema'
 
       rosettaBody:
         name: meta.body.rosetta
@@ -388,15 +387,15 @@ repository:
         - include: '#comment'
         - include: '#typeCall'
 
-      rosettaAnnotationSource:
-        name: meta.annotation-source.rosetta
-        begin: '{{wordStart}}(synonym|rule){{wordEnd}}'
+      rosettaExternalRuleSource:
+        name: meta.rule-source.rosetta
+        begin: '{{wordStart}}rule{{wordEnd}}'
         beginCaptures:
-          0: { name: keyword.other.rosetta }
+          0: { name: keyword.other.rule.rosetta }
         end: '{{rootEnd}}'
         patterns:
         - include: '#comment'
-        - begin: '(?<=({{wordStart}}synonym{{wordEnd}})|({{wordStart}}rule{{wordEnd}}))' # used to be '(?<={{wordStart}}(synonym|rule){{wordEnd}})'. See issue https://github.com/zikaari/monaco-textmate/issues/10.
+        - begin: '(?<={{wordStart}}rule{{wordEnd}})'
           end: (?=\{)|{{rootEnd}}
           patterns:
           - include: '#comment'
@@ -404,9 +403,9 @@ repository:
             match: '{{wordStart}}source{{wordEnd}}'
           - name: keyword.other.extends.rosetta
             match: '{{wordStart}}extends{{wordEnd}}'
-          - name: entity.name.annotation-source.rosetta
+          - name: entity.name.rule-source.rosetta
             match: '{{identifier}}'
-        - name: meta.annotation-source-body.rosetta
+        - name: meta.rule-source-body.rosetta
           begin: (\{)
           beginCaptures:
             1: { name: punctuation.section.braces.begin.rosetta }
@@ -415,31 +414,7 @@ repository:
             1: { name: punctuation.section.braces.end.rosetta }
           patterns:
           - include: '#comment'
-          - begin: '{{wordStart}}enums{{wordEnd}}'
-            beginCaptures:
-              0: { name: keyword.other.rosetta }
-            end: (?=\})|{{rootEnd}}
-            patterns:
-            - include: '#comment'
-            - include: '#colon'
-            - name: meta.annotation-source-enum-mapping.rosetta
-              begin: '{{identifier}}'
-              beginCaptures:
-                0: { name: entity.name.type.enum.rosetta }
-              end: (?={{identifier}}|\})|{{rootEnd}}
-              patterns:
-              - include: '#comment'
-              - include: '#annotation'
-              - name: meta.annotation-source-enum-value-mapping.rosetta
-                begin: '(\+|-)\s*({{identifier}})'
-                beginCaptures:
-                  1: { name: keyword.operator.annotation.rosetta }
-                  2: { name: variable.other.enummember.rosetta }
-                end: (?={{identifier}}|\}|\+|-)|{{rootEnd}}
-                patterns:
-                - include: '#comment'
-                - include: '#annotation'
-          - name: meta.annotation-source-type-mapping.rosetta
+          - name: meta.rule-source-type-mapping.rosetta
             begin: '{{identifier}}'
             beginCaptures:
               0: { name: entity.name.type.type.rosetta }
@@ -447,8 +422,8 @@ repository:
             patterns:
             - include: '#comment'
             - include: '#colon'
-            - include: '#annotation'
-            - name: meta.annotation-source-attribute-mapping.rosetta
+            - include: '#externalRuleReferenceAnnotation'
+            - name: meta.rule-source-attribute-mapping.rosetta
               begin: '(\+|-)\s*({{identifier}})'
               beginCaptures:
                 1: { name: keyword.operator.annotation.rosetta }
@@ -456,7 +431,7 @@ repository:
               end: (?={{identifier}}|\}|\+|-)|{{rootEnd}}
               patterns:
               - include: '#comment'
-              - include: '#annotation'
+              - include: '#externalRuleReferenceAnnotation'
 
       rosettaRule:
         patterns:
@@ -501,13 +476,13 @@ repository:
         patterns:
         - include: '#comment'
         - begin: (?<={{wordStart}}report{{wordEnd}})
-          end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
+          end: (?={{reportSectionStart}})|{{rootEnd}}
           patterns:
           - include: '#comment'
           - begin: '{{identifier}}'
             beginCaptures:
               0: { name: entity.name.document.body.rosetta }
-            end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
+            end: (?={{reportSectionStart}})|{{rootEnd}}
             patterns:
             - include: '#comment'
             - name: entity.name.document.corpus.rosetta
@@ -515,7 +490,7 @@ repository:
         - begin: '{{wordStart}}in{{wordEnd}}'
           beginCaptures:
             0: { name: keyword.other.in.rosetta }
-          end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
+          end: (?={{reportSectionStart}})|{{rootEnd}}
           patterns:
           - include: '#comment'
           - name: constant.language.timing.rosetta
@@ -523,40 +498,30 @@ repository:
         - begin: '{{wordStart}}from{{wordEnd}}'
           beginCaptures:
             0: { name: keyword.other.from.rosetta }
-          end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
+          end: (?={{reportSectionStart}})|{{rootEnd}}
           patterns:
           - include: '#comment'
           - include: '#typeCall'
         - begin: '{{wordStart}}when{{wordEnd}}'
           beginCaptures:
             0: { name: keyword.other.when.rosetta }
-          end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
+          end: (?={{reportSectionStart}})|{{rootEnd}}
           patterns:
           - include: '#comment'
           - name: keyword.other.and.rosetta
             match: '{{wordStart}}and{{wordEnd}}'
           - name: entity.name.rule.rosetta
             match: '{{identifier}}'
-        - begin: '{{wordStart}}using{{wordEnd}}'
-          beginCaptures:
-            0: { name: keyword.other.using.rosetta }
-          end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
-          patterns:
-          - include: '#comment'
-          - name: keyword.other.standard.rosetta
-            match: '{{wordStart}}standard{{wordEnd}}'
-          - name: entity.name.document.corpus.rosetta
-            match: '{{identifier}}'
         - begin: '{{wordStart}}with{{wordEnd}}'
           beginCaptures:
             0: { name: keyword.other.with.rosetta }
-          end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
+          end: (?={{reportSectionStart}})|{{rootEnd}}
           patterns:
           - include: '#comment'
           - begin: '{{wordStart}}type{{wordEnd}}'
             beginCaptures:
               0: { name: keyword.other.type.rosetta }
-            end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
+            end: (?={{reportSectionStart}})|{{rootEnd}}
             patterns:
             - include: '#comment'
             - name: entity.name.type.type.rosetta
@@ -566,10 +531,10 @@ repository:
           - begin: '{{wordStart}}source{{wordEnd}}'
             beginCaptures:
               0: { name: keyword.other.source.rosetta }
-            end: (?={{wordStart}}(in|from|when|using|with){{wordEnd}})|{{rootEnd}}
+            end: (?={{reportSectionStart}})|{{rootEnd}}
             patterns:
             - include: '#comment'
-            - name: entity.name.annotation-source.rosetta
+            - name: entity.name.rule-source.rosetta
               match: '{{identifier}}'
             - name: punctuation.separator.dot.rosetta
               match: \.
@@ -603,12 +568,26 @@ repository:
           1: { name: punctuation.annotation.end.rosetta }
         patterns:
         - include: '#comment'
+        - include: '#transformAnnotationBody'
         - include: '#prefixAnnotationBody'
-        - include: '#synonymAnnotationBody'
         - include: '#referenceAnnotationBody'
         - include: '#ruleReferenceAnnotationBody'
         - include: '#labelAnnotationBody'
         - include: '#customAnnotationBody'
+
+      transformAnnotationBody:
+        name: meta.annotated.transform.rosetta
+        begin: '{{wordStart}}(ingest|enrich|projection){{wordEnd}}'
+        beginCaptures:
+          1: { name: variable.annotation.transform.rosetta }
+        end: (?=\])|{{sectionEnd}}
+        patterns:
+        - include: '#comment'
+        # The reference may be either a serialization-format enum value or a schema name,
+        # so use a generic identifier scope rather than an enum-member-specific one.
+        # A schema may be referred to by its qualified name.
+        - name: variable.other.rosetta
+          match: '{{qualifiedIdentifier}}'
 
       prefixAnnotationBody:
         name: meta.annotated.prefix.rosetta
@@ -621,92 +600,33 @@ repository:
         - name: entity.name.function.rosetta
           match: '{{identifier}}'
 
-      synonymAnnotationBody: # TODO: highlight `path` and `dateFormat` strings differently
-        name: meta.annotated.synonym.rosetta
-        begin: '{{wordStart}}(synonym){{wordEnd}}|(?={{synonymAnnotationSection}})'
+      externalRuleReferenceAnnotation:
+        name: meta.annotated.external-rule-reference.rosetta
+        begin: (\[)
         beginCaptures:
-          1: { name: variable.annotation.synonym.rosetta }
-        end: (?=\])|{{rootEnd}}
+          1: { name: punctuation.annotation.begin.rosetta }
+        end: (\])|{{rootEnd}}
+        endCaptures:
+          1: { name: punctuation.annotation.end.rosetta }
         patterns:
         - include: '#comment'
-        - name: meta.annotated.synonym.synonym-section.rosetta
-          begin: '(?<={{wordStart}}synonym{{wordEnd}})'
-          end: '{{synonymAnnotationSectionEnd}}'
-          patterns:
-          - include: '#comment'
-          - include: '#comma'
-          - name: punctuation.separator.dot.rosetta
-            match: '.'
-          - name: entity.name.synonym-source.rosetta
-            match: '{{identifier}}'
-        - name: meta.annotated.synonym.simple-section.rosetta
-          begin: '{{synonymAnnotationSimpleSection}}'
-          beginCaptures:
-            0: { name: keyword.other.rosetta }
-          end: '{{synonymAnnotationSectionEnd}}'
-          patterns:
-          - include: '#comment'
-          - include: '#synonymValue'
-          - include: '#synonymMapping'
-          - include: '#comma'
-        - name: meta.annotated.synonym.set-section.rosetta
-          begin: '(?={{wordStart}}set{{wordEnd}})'
-          beginCaptures:
-            0: { name: keyword.other.rosetta }
-          end: '(?!{{wordStart}}set{{wordEnd}}){{synonymAnnotationSectionEnd}}'
-          patterns:
-          - include: '#comment'
-          - include: '#synonymValue'
-          - include: '#synonymMapping'
-          - include: '#comma'
-
-      synonymValue: # includes RosettaSynonymValue, RosettaClassSynonymValue, RosettaMetaSynonymValue and RosettaMergeSynonymValue
-        patterns:
-        - include: '#comment'
-        - include: '#string'
-        - include: '#integer'
-        - include: '#comma'
-        - name: constant.language.rosetta
-          match: '{{wordStart}}(tag|componentID){{wordEnd}}'
-        - name: keyword.other.rosetta
-          match: '{{wordStart}}(when|path|maps){{wordEnd}}'
-        - name: keyword.operator.rosetta
-          match: '<>'
-
-      synonymMapping: # TODO: improve
-        patterns:
-        - include: '#comment'
-        - include: '#literal'
-        - include: '#comma'
-        - begin: '{{wordStart}}(set|default){{wordEnd}}'
-          beginCaptures:
-            0: { name: keyword.other.rosetta }
-          end: '(?=,)|{{synonymAnnotationSectionEnd}}'
-          patterns:
-          - include: '#comment'
-          - name: keyword.other.rosetta
-            match: '{{wordStart}}(when|condition-func|condition-path|to|path|rosettaPath|and){{wordEnd}}'
-          - name: keyword.operator.word.rosetta
-            match: '{{wordStart}}(exists|is|absent){{wordEnd}}'
-          - name: keyword.operator.rosetta
-            match: '{{wordStart}}(=|<>){{wordEnd}}'
-          - include: '#literal'
+        - include: '#ruleReferenceAnnotationBody'
 
       referenceAnnotationBody:
         name: meta.annotated.document.rosetta
-        begin: '{{wordStart}}(regulatoryReference|docReference){{wordEnd}}'
+        begin: '{{wordStart}}(docReference){{wordEnd}}'
         beginCaptures:
           1: { name: variable.annotation.doc-reference.rosetta }
         end: (?=\])|{{sectionEnd}}
         patterns:
         - include: '#comment'
         - name: meta.annotated.document.document-id.rosetta
-          begin: '(?<={{wordStart}}regulatoryReference{{wordEnd}}|{{wordStart}}docReference{{wordEnd}})' # used to be '(?<={{wordStart}}(regulatoryReference|docReference){{wordEnd}})'. See issue https://github.com/zikaari/monaco-textmate/issues/10.
+          begin: '(?<={{wordStart}}docReference{{wordEnd}})'
           end: '{{docReferenceAnnotationSectionEnd}}'
           patterns:
           - include: '#comment'
           - include: '#annotationPath'
-          - begin: '{{identifier}}'
+          - begin: '{{qualifiedIdentifier}}'
             beginCaptures:
               0: { name: entity.name.document.body.rosetta }
             end: '{{docReferenceAnnotationSectionEnd}}'
@@ -714,7 +634,7 @@ repository:
             - include: '#comment'
             - include: '#string'
             - name: entity.name.document.rosetta # need semantic tokens to distinguish between corpus and segment
-              match: '{{identifier}}'
+              match: '{{qualifiedIdentifier}}'
         - name: keyword.other.rosetta
           match: '{{docReferenceAnnotationSection}}'
         - include: '#string'
@@ -729,7 +649,7 @@ repository:
         - include: '#comment'
         - include: '#annotationPath'
         - name: entity.name.rule.rosetta
-          match: '{{identifier}}'
+          match: '{{qualifiedIdentifier}}'
 
       labelAnnotationBody:
         name: meta.annotated.label.rosetta
@@ -759,7 +679,7 @@ repository:
 
       customAnnotationBody:
         name: meta.annotated.rosetta
-        begin: '{{identifier}}'
+        begin: '{{qualifiedIdentifier}}'
         beginCaptures:
           0: { name: variable.annotation.rosetta }
         end: (?=\])|{{sectionEnd}}
@@ -946,6 +866,25 @@ repository:
       choiceOption:
         patterns:
         - include: '#typeCall'
+
+      rosettaSchema:
+        name: meta.schema.rosetta
+        begin: '{{wordStart}}schema{{wordEnd}}'
+        beginCaptures:
+          0: { name: storage.type.schema.rosetta keyword.declaration.schema.rosetta }
+        end: '{{rootEnd}}'
+        patterns:
+        - include: '#comment'
+        - begin: '{{identifier}}'
+          beginCaptures:
+            0: { name: entity.name.schema.rosetta }
+          end: '{{rootEnd}}'
+          patterns:
+          - include: '#comment'
+          - include: '#documentation'
+          - include: '#annotation'
+          - name: variable.other.enummember.rosetta
+            match: '{{identifier}}'
 
       functionDeclaration:
         name: meta.function.rosetta
@@ -1221,6 +1160,15 @@ repository:
             0: { name: entity.name.type.enum.rosetta }
           patterns:
           - include: '#comment'
+        - name: meta.as-operation.rosetta
+          begin: '{{wordStart}}as{{wordEnd}}(?!-)'
+          beginCaptures:
+            0: { name: keyword.operator.word.rosetta }
+          end: '{{qualifiedIdentifier}}'
+          endCaptures:
+            0: { name: entity.name.type.rosetta }
+          patterns:
+          - include: '#comment'
         - name: meta.switch-operation.rosetta
           begin: '{{wordStart}}switch{{wordEnd}}'
           beginCaptures:
@@ -1244,7 +1192,7 @@ repository:
             - include: '#expression'
           - include: '#expressionWithoutThenAndDefaultOperation'
         - name: keyword.operator.word.rosetta
-          match: '{{listOperationWord}}|{{wordStart}}(any|all|or|and|contains|default|disjoint|join|only|exists|as-key|one-of|as(?!-)|to-number|to-int|to-time|to-date|to-date-time|to-zoned-date-time|to-string|with-meta){{wordEnd}}'
+          match: '{{listOperationWord}}|{{wordStart}}(any|all|or|and|contains|default|disjoint|join|only|exists|as-key|one-of|to-number|to-int|to-time|to-date|to-date-time|to-zoned-date-time|to-string|with-meta){{wordEnd}}'
         - name: keyword.operator.word.super.rosetta
           match: '{{wordStart}}super{{wordEnd}}'
         - name: keyword.operator.rosetta
@@ -1349,7 +1297,6 @@ repository:
             patterns:
             - include: '#comment'
             - include: '#prefixAnnotationBody'
-            - include: '#synonymAnnotationBody'
             - include: '#referenceAnnotationBody'
             - include: '#ruleReferenceAnnotationBody'
             - include: '#labelAnnotationBody'

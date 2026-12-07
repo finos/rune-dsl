@@ -16,8 +16,7 @@
 
 package com.regnosys.rosetta.generator.java.statement;
 
-import org.eclipse.xtend2.lib.StringConcatenationClient.TargetStringConcatenation;
-
+import com.regnosys.rosetta.codegen.api.CodeWriter;
 import com.regnosys.rosetta.generator.java.statement.builder.JavaExpression;
 
 /**
@@ -46,18 +45,12 @@ public class JavaIfThenElseStatement extends JavaStatement {
 	}
 
 	@Override
-	public void appendTo(TargetStringConcatenation target) {
-		target.append("if (");
-		target.append(condition);
-		target.append(") ");
-		// Calling `toBlock()` will make sure that the `then` branch is always enclosed in curly braces.
-		// This is a style preference, and is technically not necessary.
-		target.append(thenBranch.toBlock());
-		target.append(" else ");
+	public void render(CodeWriter out) {
+		out.write("if (", condition, ") ", thenBranch.toBlock(), " else ");
 		if (elseBranch instanceof JavaIfThenElseStatement) {
-			target.append(elseBranch);
+			out.write(elseBranch);
 		} else {
-			target.append(elseBranch.toBlock());
+			out.write(elseBranch.toBlock());
 		}
 	}
 }

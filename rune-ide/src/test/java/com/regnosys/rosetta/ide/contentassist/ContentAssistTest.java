@@ -1,13 +1,101 @@
 package com.regnosys.rosetta.ide.contentassist;
 
 import com.regnosys.rosetta.ide.tests.AbstractRosettaLanguageServerTest;
+import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.xtext.testing.TestCompletionConfiguration;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 // TODO: fix completion
 public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
+    @Test
+    void testCompletionFindsAnEscapedNameOnceTheCaretIsTyped() {
+        assertProposes("""
+                namespace a
+
+                type ^type:
+
+                type Foo extends ^ty
+                """, 4, 20, "^type");
+    }
+
+    @Test
+    void testCompletionFindsAnEscapedNameWithoutTheCaret() {
+        // Xtext matches a proposal against what has been typed literally, so `^type` is offered
+        // for `^ty` but not for `ty`. This is what `RosettaContentProposalCreator` fixes.
+        assertProposes("""
+                namespace a
+
+                type ^type:
+
+                type Foo extends ty
+                """, 4, 19, "^type");
+    }
+
+    @Test
+    void testCompletionEscapesAnOverriddenAttributeName() {
+        assertProposes("""
+                namespace a
+
+                type Super:
+                    ^type string (1..1)
+
+                type Sub extends Super:
+                    override\s
+                """, 6, 13, "^type");
+    }
+
+    private void assertProposes(String model, int line, int column, String expected) {
+        testCompletion(it -> {
+            it.setModel(model);
+            it.setLine(line);
+            it.setColumn(column);
+            it.setAssertCompletionList(completions -> {
+                List<String> insertedText = completions.getItems().stream()
+                        .map(ContentAssistTest::insertedText)
+                        .toList();
+                Assertions.assertTrue(insertedText.contains(expected),
+                        "Expected a proposal inserting `" + expected + "`, but got " + insertedText);
+            });
+        });
+    }
+
+    @Test
+    void testCompletionEscapesAKeywordName() {
+        String model = """
+                namespace a
+                
+                type ^type:
+                
+                type Foo extends\s
+                """;
+
+        testCompletion(it -> {
+            it.setModel(model);
+            it.setLine(4);
+            it.setColumn(17);
+            it.setAssertCompletionList(completions -> {
+                List<String> insertedText = completions.getItems().stream()
+                        .map(ContentAssistTest::insertedText)
+                        .toList();
+                Assertions.assertTrue(insertedText.contains("^type"),
+                        "Expected a proposal inserting `^type`, but got " + insertedText);
+                Assertions.assertFalse(insertedText.contains("type"),
+                        "A proposal inserting the unescaped name `type` does not parse: " + insertedText);
+            });
+        });
+    }
+
+    private static String insertedText(CompletionItem item) {
+        if (item.getTextEdit() != null && item.getTextEdit().isLeft()) {
+            return item.getTextEdit().getLeft().getNewText();
+        }
+        return item.getInsertText() != null ? item.getInsertText() : item.getLabel();
+    }
+
     @Test
     void testSwitchOnComplexType() {
         String model = """
@@ -51,6 +139,18 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     a.T4 (Data) -> a.T4 [[15, 12] .. [15, 12]]
                     a.U1 (Data) -> a.U1 [[15, 12] .. [15, 12]]
                     a.U2 (Data) -> a.U2 [[15, 12] .. [15, 12]]
+                    com.rosetta.model.SerializationFormat.CSV (RosettaEnumValue) -> com.rosetta.model.SerializationFormat.CSV [[15, 12] .. [15, 12]]
+                    com.rosetta.model.SerializationFormat.CSV_LABELLED (RosettaEnumValue) -> com.rosetta.model.SerializationFormat.CSV_LABELLED [[15, 12] .. [15, 12]]
+                    com.rosetta.model.SerializationFormat.FIX (RosettaEnumValue) -> com.rosetta.model.SerializationFormat.FIX [[15, 12] .. [15, 12]]
+                    com.rosetta.model.SerializationFormat.JSON (RosettaEnumValue) -> com.rosetta.model.SerializationFormat.JSON [[15, 12] .. [15, 12]]
+                    com.rosetta.model.SerializationFormat.RUNE_JSON (RosettaEnumValue) -> com.rosetta.model.SerializationFormat.RUNE_JSON [[15, 12] .. [15, 12]]
+                    com.rosetta.model.SerializationFormat.XML (RosettaEnumValue) -> com.rosetta.model.SerializationFormat.XML [[15, 12] .. [15, 12]]
+                    SerializationFormat.CSV (RosettaEnumValue) -> SerializationFormat.CSV [[15, 12] .. [15, 12]]
+                    SerializationFormat.CSV_LABELLED (RosettaEnumValue) -> SerializationFormat.CSV_LABELLED [[15, 12] .. [15, 12]]
+                    SerializationFormat.FIX (RosettaEnumValue) -> SerializationFormat.FIX [[15, 12] .. [15, 12]]
+                    SerializationFormat.JSON (RosettaEnumValue) -> SerializationFormat.JSON [[15, 12] .. [15, 12]]
+                    SerializationFormat.RUNE_JSON (RosettaEnumValue) -> SerializationFormat.RUNE_JSON [[15, 12] .. [15, 12]]
+                    SerializationFormat.XML (RosettaEnumValue) -> SerializationFormat.XML [[15, 12] .. [15, 12]]
                     T1 (Data) -> T1 [[15, 12] .. [15, 12]]
                     T2 (Data) -> T2 [[15, 12] .. [15, 12]]
                     T3 (Data) -> T3 [[15, 12] .. [15, 12]]
@@ -63,6 +163,7 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     and -> and [[15, 12] .. [15, 12]]
                     annotation -> annotation [[15, 12] .. [15, 12]]
                     any -> any [[15, 12] .. [15, 12]]
+                    as -> as [[15, 12] .. [15, 12]]
                     as-key -> as-key [[15, 12] .. [15, 12]]
                     basicType -> basicType [[15, 12] .. [15, 12]]
                     body -> body [[15, 12] .. [15, 12]]
@@ -81,7 +182,6 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     filter -> filter [[15, 12] .. [15, 12]]
                     first -> first [[15, 12] .. [15, 12]]
                     flatten -> flatten [[15, 12] .. [15, 12]]
-                    func -> func [[15, 12] .. [15, 12]]
                     is -> is [[15, 12] .. [15, 12]]
                     join -> join [[15, 12] .. [15, 12]]
                     last -> last [[15, 12] .. [15, 12]]
@@ -108,7 +208,6 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     sort -> sort [[15, 12] .. [15, 12]]
                     sum -> sum [[15, 12] .. [15, 12]]
                     switch -> switch [[15, 12] .. [15, 12]]
-                    synonym -> synonym [[15, 12] .. [15, 12]]
                     then -> then [[15, 12] .. [15, 12]]
                     to-date -> to-date [[15, 12] .. [15, 12]]
                     to-date-time -> to-date-time [[15, 12] .. [15, 12]]
@@ -166,6 +265,7 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     all -> all [[9, 20] .. [9, 20]]
                     and -> and [[9, 20] .. [9, 20]]
                     any -> any [[9, 20] .. [9, 20]]
+                    as -> as [[9, 20] .. [9, 20]]
                     contains -> contains [[9, 20] .. [9, 20]]
                     count -> count [[9, 20] .. [9, 20]]
                     default -> default [[9, 20] .. [9, 20]]
@@ -245,6 +345,7 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     and -> and [[7, 30] .. [7, 30]]
                     annotation -> annotation [[7, 30] .. [7, 30]]
                     any -> any [[7, 30] .. [7, 30]]
+                    as -> as [[7, 30] .. [7, 30]]
                     basicType -> basicType [[7, 30] .. [7, 30]]
                     body -> body [[7, 30] .. [7, 30]]
                     choice -> choice [[7, 30] .. [7, 30]]
@@ -283,12 +384,12 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     required -> required [[7, 30] .. [7, 30]]
                     reverse -> reverse [[7, 30] .. [7, 30]]
                     rule -> rule [[7, 30] .. [7, 30]]
+                    schema -> schema [[7, 30] .. [7, 30]]
                     segment -> segment [[7, 30] .. [7, 30]]
                     single -> single [[7, 30] .. [7, 30]]
                     sort -> sort [[7, 30] .. [7, 30]]
                     sum -> sum [[7, 30] .. [7, 30]]
                     switch -> switch [[7, 30] .. [7, 30]]
-                    synonym -> synonym [[7, 30] .. [7, 30]]
                     then -> then [[7, 30] .. [7, 30]]
                     to-date -> to-date [[7, 30] .. [7, 30]]
                     to-date-time -> to-date-time [[7, 30] .. [7, 30]]
@@ -340,6 +441,7 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     all -> all [[6, 28] .. [6, 28]]
                     and -> and [[6, 28] .. [6, 28]]
                     any -> any [[6, 28] .. [6, 28]]
+                    as -> as [[6, 28] .. [6, 28]]
                     contains -> contains [[6, 28] .. [6, 28]]
                     count -> count [[6, 28] .. [6, 28]]
                     default -> default [[6, 28] .. [6, 28]]
@@ -394,80 +496,6 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
     }
 
     @Test
-    void testSynonymSource() {
-        String model = """
-                namespace "test"
-                
-                synonym source FIX
-                synonym source FpML
-                
-                type Foo:
-                    [synonym ]
-                """;
-
-        testCompletion(it -> {
-            it.setModel(model);
-            it.setLine(6);
-            it.setColumn(13);
-            // TODO: should only have the first two?
-            it.setExpectedCompletionItems("""
-                    FIX (RosettaSynonymSource) -> FIX [[6, 13] .. [6, 13]]
-                    FpML (RosettaSynonymSource) -> FpML [[6, 13] .. [6, 13]]
-                    test.FIX (RosettaSynonymSource) -> test.FIX [[6, 13] .. [6, 13]]
-                    test.FpML (RosettaSynonymSource) -> test.FpML [[6, 13] .. [6, 13]]
-                    """);
-        });
-    }
-
-    @Test
-    void testSynonymSetToEnum() {
-        String model = """
-                namespace "test"
-                version "test"
-                
-                type Foo:
-                    action ActionEnum (1..1)
-                        [synonym FpML set to ActionEnum -> ]
-                
-                enum ActionEnum: new correct cancel
-                """;
-
-        testCompletion(it -> {
-            it.setModel(model);
-            it.setLine(5);
-            it.setColumn(43);
-            it.setExpectedCompletionItems("""
-                    cancel (RosettaEnumValue) -> cancel [[5, 43] .. [5, 43]]
-                    correct (RosettaEnumValue) -> correct [[5, 43] .. [5, 43]]
-                    new (RosettaEnumValue) -> new [[5, 43] .. [5, 43]]
-                    """);
-        });
-    }
-
-    @Test
-    void testSynonymSetToBoolean() {
-        String model = """
-                namespace "test"
-                version "test"
-                
-                type Foo:
-                    attr boolean (1..1)
-                    [synonym FpML set to T]
-                }
-                """;
-
-        testCompletion(it -> {
-            it.setModel(model);
-            it.setLine(5);
-            it.setColumn(26);
-            it.setExpectedCompletionItems("""
-                    True -> True [[5, 25] .. [5, 26]]
-                    -> -> -> [[5, 26] .. [5, 26]]
-                    """);
-        });
-    }
-
-    @Test
     void testAssignOutputEnumLiteral() {
         String model = """
                 namespace "test"
@@ -508,22 +536,20 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     com.rosetta.model.calculation (RosettaTypeAlias) -> com.rosetta.model.calculation [[19, 8] .. [19, 8]]
                     com.rosetta.model.date (RosettaRecordType) -> com.rosetta.model.date [[19, 8] .. [19, 8]]
                     com.rosetta.model.dateTime (RosettaRecordType) -> com.rosetta.model.dateTime [[19, 8] .. [19, 8]]
-                    com.rosetta.model.eventType (RosettaTypeAlias) -> com.rosetta.model.eventType [[19, 8] .. [19, 8]]
                     com.rosetta.model.int (RosettaTypeAlias) -> com.rosetta.model.int [[19, 8] .. [19, 8]]
                     com.rosetta.model.number (RosettaBasicType) -> com.rosetta.model.number [[19, 8] .. [19, 8]]
                     com.rosetta.model.pattern (RosettaBasicType) -> com.rosetta.model.pattern [[19, 8] .. [19, 8]]
-                    com.rosetta.model.productType (RosettaTypeAlias) -> com.rosetta.model.productType [[19, 8] .. [19, 8]]
+                    com.rosetta.model.SerializationFormat (RosettaEnumeration) -> com.rosetta.model.SerializationFormat [[19, 8] .. [19, 8]]
                     com.rosetta.model.string (RosettaBasicType) -> com.rosetta.model.string [[19, 8] .. [19, 8]]
                     com.rosetta.model.time (RosettaBasicType) -> com.rosetta.model.time [[19, 8] .. [19, 8]]
                     com.rosetta.model.zonedDateTime (RosettaRecordType) -> com.rosetta.model.zonedDateTime [[19, 8] .. [19, 8]]
                     date (RosettaRecordType) -> date [[19, 8] .. [19, 8]]
                     dateTime (RosettaRecordType) -> dateTime [[19, 8] .. [19, 8]]
-                    eventType (RosettaTypeAlias) -> eventType [[19, 8] .. [19, 8]]
                     int (RosettaTypeAlias) -> int [[19, 8] .. [19, 8]]
                     number (RosettaBasicType) -> number [[19, 8] .. [19, 8]]
                     pattern (RosettaBasicType) -> pattern [[19, 8] .. [19, 8]]
-                    productType (RosettaTypeAlias) -> productType [[19, 8] .. [19, 8]]
                     Quote (Data) -> Quote [[19, 8] .. [19, 8]]
+                    SerializationFormat (RosettaEnumeration) -> SerializationFormat [[19, 8] .. [19, 8]]
                     string (RosettaBasicType) -> string [[19, 8] .. [19, 8]]
                     test.ActionEnum (RosettaEnumeration) -> test.ActionEnum [[19, 8] .. [19, 8]]
                     test.BadEnum (RosettaEnumeration) -> test.BadEnum [[19, 8] .. [19, 8]]
@@ -534,6 +560,7 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
                     all -> all [[19, 8] .. [19, 8]]
                     and -> and [[19, 8] .. [19, 8]]
                     any -> any [[19, 8] .. [19, 8]]
+                    as -> as [[19, 8] .. [19, 8]]
                     contains -> contains [[19, 8] .. [19, 8]]
                     count -> count [[19, 8] .. [19, 8]]
                     default -> default [[19, 8] .. [19, 8]]
@@ -605,6 +632,41 @@ public class ContentAssistTest extends AbstractRosettaLanguageServerTest {
             it.setColumn(7);
             // TODO: should have an auto completion?
             it.setExpectedCompletionItems("""
+                    """);
+        });
+    }
+
+    @Test
+    void testAsOperationProposesOnlySubtypes() {
+        // After `as`, only subtypes of the argument type (`T1`) should be proposed:
+        // `T1` and `T2` (which extends `T1`), but not the unrelated `U1`.
+        String model = """
+                namespace a
+
+                type T1:
+
+                type T2 extends T1:
+
+                type U1:
+
+                func Test:
+                    inputs:
+                        t1 T1 (1..1)
+                    output:
+                        result T1 (1..1)
+                    set result:
+                        t1 as \s
+                """;
+
+        testCompletion(it -> {
+            it.setModel(model);
+            it.setLine(14);
+            it.setColumn(15);
+            it.setExpectedCompletionItems("""
+                    a.T1 (Data) -> a.T1 [[14, 15] .. [14, 15]]
+                    a.T2 (Data) -> a.T2 [[14, 15] .. [14, 15]]
+                    T1 (Data) -> T1 [[14, 15] .. [14, 15]]
+                    T2 (Data) -> T2 [[14, 15] .. [14, 15]]
                     """);
         });
     }

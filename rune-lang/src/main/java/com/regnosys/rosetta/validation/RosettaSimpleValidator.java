@@ -2,6 +2,7 @@ package com.regnosys.rosetta.validation;
 
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Iterables;
+import com.google.common.collect.Lists;
 import com.regnosys.rosetta.RosettaEcoreUtil;
 import com.regnosys.rosetta.generator.util.RosettaFunctionExtensions;
 import com.regnosys.rosetta.rosetta.*;
@@ -13,7 +14,6 @@ import com.regnosys.rosetta.types.*;
 import com.regnosys.rosetta.types.builtin.RBasicType;
 import com.regnosys.rosetta.types.builtin.RBuiltinTypeService;
 import com.regnosys.rosetta.types.builtin.RRecordType;
-import com.regnosys.rosetta.utils.ExpressionHelper;
 import com.regnosys.rosetta.utils.ImplicitVariableUtil;
 import com.regnosys.rosetta.utils.ImportManagementService;
 import com.regnosys.rosetta.utils.RosettaConfigExtension;
@@ -24,23 +24,16 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.impl.EClassImpl;
 import org.eclipse.xtext.EcoreUtil2;
-import org.eclipse.xtext.naming.IQualifiedNameProvider;
 import org.eclipse.xtext.naming.QualifiedName;
 import org.eclipse.xtext.nodemodel.INode;
 import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
 import org.eclipse.xtext.resource.IEObjectDescription;
-import org.eclipse.xtext.resource.impl.ResourceDescriptionsProvider;
 import org.eclipse.xtext.scoping.IScope;
 import org.eclipse.xtext.validation.Check;
 import org.eclipse.xtext.validation.ValidationMessageAcceptor;
-import org.eclipse.xtext.xbase.lib.Conversions;
-import org.eclipse.xtext.xbase.lib.IterableExtensions;
-import org.eclipse.xtext.xbase.lib.StringExtensions;
 
-import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
+import java.util.stream.Collectors;
 
 /**
  * Do not write any more validators in here for the following reasons:
@@ -56,12 +49,6 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
 
     @Inject
     private RosettaTypeProvider rosettaTypeProvider;
-
-    @Inject
-    private IQualifiedNameProvider qualifiedNameProvider;
-
-    @Inject
-    private ResourceDescriptionsProvider resourceDescriptionsProvider;
 
     @Inject
     private RosettaFunctionExtensions rosettaFunctionExtensions;
@@ -96,23 +83,23 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
     @Check
     public void deprecatedWarning(EObject object) {
         EList<EStructuralFeature> features = object.eClass().getEAllStructuralFeatures();
-        EStructuralFeature[] crossReferencesArray = ((EClassImpl.FeatureSubsetSupplier) features).crossReferences();
-        List<EReference> crossRefs = ((List<EReference>) Conversions.doWrapArray(crossReferencesArray));
+        EStructuralFeature[] crossRefs = ((EClassImpl.FeatureSubsetSupplier) features).crossReferences();
 
         if (crossRefs != null) {
-            for (EReference ref : crossRefs) {
+            for (EStructuralFeature crossRef : crossRefs) {
+                EReference ref = (EReference) crossRef;
                 if (ref.isMany()) {
                     Object eGet = object.eGet(ref);
                     Iterable<Annotated> annotatedList = Iterables.filter(((List<?>) eGet), Annotated.class);
-                    List<Annotated> annotatedArray = IterableExtensions.toList(annotatedList);
+                    List<Annotated> annotatedArray = Lists.newArrayList(annotatedList);
 
                     for (int i = 0; i < annotatedArray.size(); i++) {
                         checkDeprecatedAnnotation(annotatedArray.get(i), object, ref, i);
                     }
                 } else {
                     Object annotated = object.eGet(ref);
-                    if (annotated instanceof Annotated) {
-                        checkDeprecatedAnnotation(((Annotated) annotated), object, ref, ValidationMessageAcceptor.INSIGNIFICANT_INDEX);
+                    if (annotated instanceof Annotated a) {
+                        checkDeprecatedAnnotation(a, object, ref, ValidationMessageAcceptor.INSIGNIFICANT_INDEX);
                     }
                 }
             }
@@ -199,8 +186,8 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
         }
 
         // Recursively check if argument is a RosettaUnaryOperation that requires then
-        if (op.getArgument() instanceof RosettaUnaryOperation) {
-            return isThenMandatory((RosettaUnaryOperation) op.getArgument());
+        if (op.getArgument() instanceof RosettaUnaryOperation argument) {
+            return isThenMandatory(argument);
         }
 
         return false;
@@ -320,44 +307,13 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
     }
 
     @Check
-    public void checkAnnotationSource(ExternalAnnotationSource source) {
+    public void checkAnnotationSource(RosettaExternalRuleSource source) {
         Set<RosettaType> visited = new HashSet<>();
-        for (RosettaExternalRef t : source.getExternalRefs()) {
-            if (!visited.add(t.getTypeRef())) {
-                error("Duplicate type `" + t.getTypeRef().getName() + "`.", t, null);
-            }
-        }
-    }
-
-    @Check
-    public void checkSynonymSource(RosettaExternalSynonymSource source) {
         for (RosettaExternalClass t : source.getExternalClasses()) {
-            for (RosettaExternalRegularAttribute attr : t.getRegularAttributes()) {
-                attr.getExternalRuleReferences().forEach(it ->
-                        error("You may not define rule references in a synonym source.", it, null)
-                );
+            if (!visited.add(t.getData())) {
+                error("Duplicate type `" + t.getData().getName() + "`.", t, null);
             }
         }
-    }
-
-    @Check
-    public void checkRuleSource(RosettaExternalRuleSource source) {
-        if (source.getSuperSources().size() > 1) {
-            error("A rule source may not extend more than one other rule source.", source,
-                    RosettaPackage.Literals.ROSETTA_EXTERNAL_RULE_SOURCE__SUPER_SOURCES, 1);
-        }
-        for (RosettaExternalClass t : source.getExternalClasses()) {
-            t.getExternalClassSynonyms().forEach(it ->
-                    error("You may not define synonyms in a rule source.", it, null)
-            );
-            for (RosettaExternalRegularAttribute attr : t.getRegularAttributes()) {
-                attr.getExternalSynonyms().forEach(it ->
-                        error("You may not define synonyms in a rule source.", it, null)
-                );
-            }
-        }
-        errorKeyword("A rule source cannot define annotations for enums.", source,
-                grammarAccess.getExternalAnnotationSourceAccess().getEnumsKeyword_2_0());
     }
 
     @Check
@@ -448,201 +404,6 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
     }
 
     @Check
-    public void checkMappingSetToCase(RosettaMapping element) {
-        // Only one instance is allowed where set != null and when == null
-        long defaultSetCount = element.getInstances().stream()
-                .filter(inst -> inst.getSet() != null && inst.getWhen() == null)
-                .count();
-        if (defaultSetCount > 1) {
-            error("Only one set to with no when clause allowed.", element, RosettaPackage.Literals.ROSETTA_MAPPING__INSTANCES);
-        }
-
-        // If exactly one such instance exists, it must be the last instance
-        if (defaultSetCount == 1) {
-            RosettaMappingInstance defaultInstance = element.getInstances().stream()
-                    .filter(inst -> inst.getSet() != null && inst.getWhen() == null)
-                    .findFirst().orElse(null);
-            RosettaMappingInstance lastInstance = element.getInstances().isEmpty() ? null : element.getInstances().get(element.getInstances().size() - 1);
-            if (defaultInstance != lastInstance) {
-                error("Set to without when case must be ordered last.", element, RosettaPackage.Literals.ROSETTA_MAPPING__INSTANCES);
-            }
-        }
-
-        RosettaType type = getContainerType(element);
-        if (type != null) {
-            // If container type is a Data, constant set is invalid
-            boolean anySetConstants = element.getInstances().stream().anyMatch(inst -> inst.getSet() != null);
-            if (type instanceof Data && anySetConstants) {
-                error("Set to constant type does not match type of field.", element, RosettaPackage.Literals.ROSETTA_MAPPING__INSTANCES);
-            } else if (type instanceof RosettaEnumeration) {
-                // For enum types, ensure set is an enum value reference of the same enum
-                for (RosettaMappingInstance inst : element.getInstances()) {
-                    if (inst.getSet() != null) {
-                        RosettaMapTestExpression setExpr = inst.getSet();
-                        if (!(setExpr instanceof RosettaEnumValueReference)) {
-                            error("Set to constant type does not match type of field.", element, RosettaPackage.Literals.ROSETTA_MAPPING__INSTANCES);
-                        } else {
-                            RosettaEnumValueReference setEnum = (RosettaEnumValueReference) setExpr;
-                            String containerEnumName = ((RosettaEnumeration) type).getName();
-                            String setEnumName = setEnum.getEnumeration().getName();
-                            if (!Objects.equals(containerEnumName, setEnumName)) {
-                                error("Set to constant type does not match type of field.", element, RosettaPackage.Literals.ROSETTA_MAPPING__INSTANCES);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    public RosettaType getContainerType(RosettaMapping element) {
-        EObject container = element.eContainer().eContainer().eContainer();
-        if (container instanceof RosettaExternalRegularAttribute attrContainer) {
-            RosettaFeature attributeRef = attrContainer.getAttributeRef();
-            if (attributeRef instanceof RosettaTyped typed) {
-                return typed.getTypeCall().getType();
-            }
-        } else if (container instanceof RosettaTyped typed) {
-            return typed.getTypeCall().getType();
-        }
-        return null;
-    }
-
-    @Check
-    public void checkMappingDefaultCase(RosettaMapping element) {
-        long defaultCount = element.getInstances().stream().filter(RosettaMappingInstance::isDefault).count();
-        if (defaultCount > 1) {
-            error("Only one default case allowed.", element, RosettaPackage.Literals.ROSETTA_MAPPING__INSTANCES);
-        }
-        if (defaultCount == 1) {
-            RosettaMappingInstance defaultInstance = element.getInstances().stream().filter(RosettaMappingInstance::isDefault).findFirst().orElse(null);
-            RosettaMappingInstance lastInstance = element.getInstances().isEmpty() ? null : element.getInstances().get(element.getInstances().size() - 1);
-            if (defaultInstance != lastInstance) {
-                error("Default case must be ordered last.", element, RosettaPackage.Literals.ROSETTA_MAPPING__INSTANCES);
-            }
-        }
-    }
-
-    // CONTINUE MIGRATION FROM HERE
-    @Check
-    public void checkMergeSynonymAttributeCardinality(Attribute attribute) {
-        for (RosettaSynonym syn : attribute.getSynonyms()) {
-            boolean multi = attribute.getCard().isIsMany();
-            RosettaSynonymBody body = syn.getBody();
-            RosettaMergeSynonymValue merge = body == null ? null : body.getMerge();
-            if (merge != null && !multi) {
-                error("Merge synonym can only be specified on an attribute with multiple cardinality.",
-                        syn.getBody(), RosettaPackage.Literals.ROSETTA_SYNONYM_BODY__MERGE);
-            }
-        }
-    }
-
-    @Check
-    public void checkMergeSynonymAttributeCardinality(RosettaExternalRegularAttribute attribute) {
-        RosettaFeature att = attribute.getAttributeRef();
-        if (att instanceof Attribute attr) {
-            for (RosettaExternalSynonym syn : attribute.getExternalSynonyms()) {
-                boolean multi = attr.getCard().isIsMany();
-                RosettaSynonymBody body = syn.getBody();
-                RosettaMergeSynonymValue merge = body == null ? null : body.getMerge();
-                if (merge != null && !multi) {
-                    error("Merge synonym can only be specified on an attribute with multiple cardinality.",
-                            syn.getBody(), RosettaPackage.Literals.ROSETTA_SYNONYM_BODY__MERGE);
-                }
-            }
-        }
-    }
-
-    @Check
-    public void checkPatternAndFormat(RosettaExternalRegularAttribute attribute) {
-        boolean isDateTime = isDateTime(rosettaTypeProvider
-                .getRTypeOfFeature(attribute.getAttributeRef(), attribute).getRType());
-        if (!isDateTime) {
-            for (RosettaExternalSynonym s : attribute.getExternalSynonyms()) {
-                checkFormatNull(s.getBody());
-                checkPatternValid(s.getBody());
-            }
-        } else {
-            for (RosettaExternalSynonym s : attribute.getExternalSynonyms()) {
-                checkFormatValid(s.getBody());
-                checkPatternNull(s.getBody());
-            }
-        }
-    }
-
-    @Check
-    public void checkPatternAndFormat(Attribute attribute) {
-        boolean isDateTime = isDateTime(rosettaTypeProvider.getRTypeOfSymbol(attribute).getRType());
-        if (!isDateTime) {
-            for (RosettaSynonym s : attribute.getSynonyms()) {
-                checkFormatNull(s.getBody());
-                checkPatternValid(s.getBody());
-            }
-        } else {
-            for (RosettaSynonym s : attribute.getSynonyms()) {
-                checkFormatValid(s.getBody());
-                checkPatternNull(s.getBody());
-            }
-        }
-    }
-
-    public void checkFormatNull(RosettaSynonymBody body) {
-        if (body.getFormat() != null) {
-            error("Format can only be applied to date/time types", body, RosettaPackage.Literals.ROSETTA_SYNONYM_BODY__FORMAT);
-        }
-    }
-
-    public DateTimeFormatter checkFormatValid(RosettaSynonymBody body) {
-        if (body == null || body.getFormat() == null) return null;
-        try {
-            return DateTimeFormatter.ofPattern(body.getFormat());
-        } catch (IllegalArgumentException e) {
-            error("Format must be a valid date/time format - " + e.getMessage(),
-                    body, RosettaPackage.Literals.ROSETTA_SYNONYM_BODY__FORMAT);
-            return null;
-        }
-    }
-
-    public void checkPatternNull(RosettaSynonymBody body) {
-        if (body.getPatternMatch() != null) {
-            error("Pattern cannot be applied to date/time types",
-                    body, RosettaPackage.Literals.ROSETTA_SYNONYM_BODY__PATTERN_MATCH);
-        }
-    }
-
-    public Pattern checkPatternValid(RosettaSynonymBody body) {
-        if (body == null || body.getPatternMatch() == null) return null;
-        try {
-            return Pattern.compile(body.getPatternMatch());
-        } catch (PatternSyntaxException e) {
-            error("Pattern to match must be a valid regular expression - " + getPatternSyntaxErrorMessage(e),
-                    body, RosettaPackage.Literals.ROSETTA_SYNONYM_BODY__PATTERN_MATCH);
-            return null;
-        }
-    }
-
-    private boolean isDateTime(RType rType) {
-        String name = rType == null ? null : rType.getName();
-        return java.util.Set.of("date", "time", "zonedDateTime").contains(name);
-    }
-
-    @Check
-    public void checkPatternOnEnum(RosettaEnumSynonym synonym) {
-        if (synonym.getPatternMatch() != null) {
-            try {
-                Pattern.compile(synonym.getPatternMatch());
-            } catch (PatternSyntaxException e) {
-                error("Pattern to match must be a valid regular expression - " + getPatternSyntaxErrorMessage(e),
-                        synonym, RosettaPackage.Literals.ROSETTA_ENUM_SYNONYM__PATTERN_MATCH);
-            }
-        }
-    }
-
-    private String getPatternSyntaxErrorMessage(PatternSyntaxException e) {
-        return e.getMessage().replace(System.lineSeparator(), "\n");
-    }
-
-    @Check
     public void checkFuncDispatchAttr(FunctionDispatch ele) {
         if (rosettaEcoreUtil.isResolved(ele.getAttribute())
             && rosettaEcoreUtil.isResolved(ele.getAttribute().getTypeCall())) {
@@ -657,11 +418,11 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
     }
 
     @Check
-    public void checkDispatch(com.regnosys.rosetta.rosetta.simple.Function ele) {
+    public void checkDispatch(Function ele) {
         if (ele instanceof FunctionDispatch) return;
 
         List<FunctionDispatch> dispatches =
-                IterableExtensions.toList(rosettaFunctionExtensions.getDispatchingFunctions(ele));
+                Lists.newArrayList(rosettaFunctionExtensions.getDispatchingFunctions(ele));
         if (dispatches.isEmpty()) return;
 
         // Map: enum -> (valueName -> list of dispatches using that value)
@@ -672,7 +433,7 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
             RosettaEnumeration en = enumRef.getEnumeration();
             String valueName = enumRef.getValue().getName();
             byEnum.computeIfAbsent(en, k -> new HashMap<>())
-                    .computeIfAbsent(valueName, k -> new java.util.ArrayList<>())
+                    .computeIfAbsent(valueName, k -> new ArrayList<>())
                     .add(fd);
         }
         if (byEnum.isEmpty()) return;
@@ -698,7 +459,7 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
         toImplement.removeAll(mostUsedMap.keySet());
         if (!toImplement.isEmpty()) {
             warning("Missing implementation for " + mostUsedEnum.getName() + ": "
-                    + toImplement.stream().sorted().collect(java.util.stream.Collectors.joining(", ")),
+                    + toImplement.stream().sorted().collect(Collectors.joining(", ")),
                     ele, RosettaPackage.Literals.ROSETTA_NAMED__NAME);
         }
 
@@ -737,33 +498,6 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
         }
     }
 
-    // Helper type to avoid xbase Pair
-    private static record InvalidPathChar(char ch, boolean atSegmentStart) {}
-
-    @Check
-    public void checkSynonymMapPath(RosettaMapPathValue ele) {
-        if (!StringExtensions.isNullOrEmpty(ele.getPath())) {
-            InvalidPathChar invalid = checkPathChars(ele.getPath());
-            if (invalid != null) {
-                String msg = "Character '" + invalid.ch + "' is not allowed "
-                             + (invalid.atSegmentStart ? "as first symbol in a path segment." : "in paths. Use '->' to separate path segments.");
-                error(msg, ele, RosettaPackage.Literals.ROSETTA_MAP_PATH_VALUE__PATH);
-            }
-        }
-    }
-
-    @Check
-    public void checkSynonyValuePath(RosettaSynonymValueBase ele) {
-        if (!StringExtensions.isNullOrEmpty(ele.getPath())) {
-            InvalidPathChar invalid = checkPathChars(ele.getPath());
-            if (invalid != null) {
-                String msg = "Character '" + invalid.ch + "' is not allowed "
-                             + (invalid.atSegmentStart ? "as first symbol in a path segment." : "in paths. Use '->' to separate path segments.");
-                error(msg, ele, RosettaPackage.Literals.ROSETTA_SYNONYM_VALUE_BASE__PATH);
-            }
-        }
-    }
-
     @Check
     public void checkToStringOpArgument(ToStringOperation ele) {
         RosettaExpression arg = ele.getArgument();
@@ -782,7 +516,7 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
     }
 
     @Check
-    public void checkFunctionPrefix(com.regnosys.rosetta.rosetta.simple.Function ele) {
+    public void checkFunctionPrefix(Function ele) {
         ele.getAnnotations().forEach(a -> {
             String prefix = a.getAnnotation().getPrefix();
             if (prefix != null && !ele.getName().startsWith(prefix + "_")) {
@@ -822,21 +556,6 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
                     if (!(ele instanceof Attribute || ele instanceof Data)) {
                         error("[metadata scheme] annotation only allowed on an attribute or a type.",
                                 it, SimplePackage.Literals.ANNOTATION_REF__ATTRIBUTE);
-                    }
-                    break;
-                case "template":
-                    if (!(ele instanceof Data)) {
-                        error("[metadata template] annotation only allowed on a type.",
-                                it, SimplePackage.Literals.ANNOTATION_REF__ATTRIBUTE);
-                    } else {
-                        boolean hasKey = metadatas.stream()
-                                .map(AnnotationRef::getAttribute)
-                                .map(a -> a == null ? null : a.getName())
-                                .anyMatch("key"::equals);
-                        if (!hasKey) {
-                            error("Types with [metadata template] annotation must also specify the [metadata key] annotation.",
-                                    it, SimplePackage.Literals.ANNOTATION_REF__ATTRIBUTE);
-                        }
                     }
                     break;
                 case "location":
@@ -897,41 +616,34 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
     }
 
     @Check
-    public void checkTransformAnnotations(Annotated ele) {
-        List<AnnotationRef> annotations = rosettaFunctionExtensions.getTransformAnnotations(ele);
+    public void checkTransformAnnotations(Function func) {
+        List<TransformAnnotation> annotations = func.getTransform();
         if (annotations.isEmpty()) return;
 
-        if (!(ele instanceof Function func)) {
-            error("Transform annotations only allowed on a function.", RosettaPackage.Literals.ROSETTA_NAMED__NAME);
-            return;
-        }
         if (annotations.size() > 1) {
             // Keep first, error on the rest
             annotations.stream().skip(1).forEach(it ->
                     error("Only one transform annotation allowed.", it, null)
             );
         }
-        AnnotationRef annotationRef = annotations.get(0);
+        TransformAnnotation annotation = annotations.get(0);
         // A transformation may only have a single input
         func.getInputs().stream().skip(1)
                 .forEach(i -> error("Transform functions may only have a single input.", i, null));
-        if (func.getOutput() != null) {
-            if (func.getInputs().isEmpty()) {
-                error("Transform functions must have a single input.", annotationRef, null);
-            }
+        if (func.getOutput() != null && func.getInputs().isEmpty()) {
+            error("Transform functions must have a single input.", annotation, null);
         }
-        String name = annotationRef.getAnnotation().getName();
-        if (Objects.equals(name, "ingest")) {
-            if (annotationRef.getAttribute() == null) {
-                error("The `ingest` annotation must have a source format such as JSON, XML or CSV",
-                        annotationRef, SimplePackage.Literals.ANNOTATION_REF__ANNOTATION);
+        TransformKind kind = annotation.getKind();
+        if (kind == TransformKind.ENRICH) {
+            if (annotation.getRef() != null) {
+                error("The `enrich` annotation must not reference a schema or format.",
+                        annotation, SimplePackage.Literals.TRANSFORM_ANNOTATION__REF);
             }
-        }
-        if (Objects.equals(name, "projection")) {
-            if (annotationRef.getAttribute() == null) {
-                error("The `projection` annotation must have a target format such as JSON, XML or CSV",
-                        annotationRef, SimplePackage.Literals.ANNOTATION_REF__ANNOTATION);
-            }
+        } else if (annotation.getRef() == null) {
+            String direction = kind == TransformKind.INGEST ? "source" : "target";
+            error("The `" + kind.getLiteral() + "` annotation must have a " + direction
+                    + " format such as JSON, XML or CSV.",
+                    annotation, SimplePackage.Literals.TRANSFORM_ANNOTATION__KIND);
         }
     }
 
@@ -940,7 +652,7 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
         List<AnnotationRef> annotations = rosettaFunctionExtensions.getCreationAnnotations(ele);
         if (annotations.isEmpty()) return;
 
-        if (!(ele instanceof com.regnosys.rosetta.rosetta.simple.Function)) {
+        if (!(ele instanceof Function func)) {
             error("Creation annotation only allowed on a function.",
                     RosettaPackage.Literals.ROSETTA_NAMED__NAME, RosettaIssueCodes.INVALID_ELEMENT_NAME);
             return;
@@ -950,7 +662,6 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
                     RosettaPackage.Literals.ROSETTA_NAMED__NAME, RosettaIssueCodes.INVALID_ELEMENT_NAME);
             return;
         }
-        com.regnosys.rosetta.rosetta.simple.Function func = (com.regnosys.rosetta.rosetta.simple.Function) ele;
 
         RType annotationType = rosettaTypeProvider.getRTypeOfSymbol(annotations.get(0).getAttribute()).getRType();
         if (annotationType instanceof RChoiceType choice) {
@@ -966,7 +677,7 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
             funcOutputDataType.getAllSuperTypes().forEach(t -> funcOutputSuperTypes.add((RDataType) t));
 
             // Attributes types list is used as a proxy check; keep behavior equivalent
-            List<Class<RType>> annotationAttributeTypes = new java.util.ArrayList<>();
+            List<Class<RType>> annotationAttributeTypes = new ArrayList<>();
             for (RAttribute a : annotationDataType.getAllAttributes()) {
                 annotationAttributeTypes.add(RType.class);
             }
@@ -990,12 +701,11 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
         List<AnnotationRef> annotations = rosettaFunctionExtensions.getQualifierAnnotations(ele);
         if (annotations.isEmpty()) return;
 
-        if (!(ele instanceof com.regnosys.rosetta.rosetta.simple.Function)) {
+        if (!(ele instanceof Function func)) {
             error("Qualification annotation only allowed on a function.",
                     RosettaPackage.Literals.ROSETTA_NAMED__NAME, RosettaIssueCodes.INVALID_ELEMENT_NAME);
             return;
         }
-        com.regnosys.rosetta.rosetta.simple.Function func = (com.regnosys.rosetta.rosetta.simple.Function) ele;
 
         if (annotations.size() > 1) {
             error("Only 1 qualification annotation allowed.",
@@ -1022,23 +732,6 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
         if (!Objects.equals(outType, builtinTypeService.BOOLEAN)) {
             error("Qualification functions must output a boolean.", func, SimplePackage.Literals.FUNCTION__OUTPUT);
         }
-    }
-
-    private InvalidPathChar checkPathChars(String str) {
-        String[] segments = str.split("->");
-        for (String segment : segments) {
-            if (!segment.isEmpty()) {
-                if (!Character.isJavaIdentifierStart(segment.charAt(0))) {
-                    return new InvalidPathChar(segment.charAt(0), true);
-                }
-                for (char c : segment.toCharArray()) {
-                    if (!Character.isJavaIdentifierPart(c)) {
-                        return new InvalidPathChar(c, false);
-                    }
-                }
-            }
-        }
-        return null;
     }
 
     @Check
@@ -1132,15 +825,15 @@ public class RosettaSimpleValidator extends AbstractDeclarativeRosettaValidator 
                 return;
             }
             EList<Segment> segments = op.getPath().asSegmentList(op.getPath());
-            Segment last = segments == null ? null : IterableExtensions.lastOrNull(segments);
+            Segment last = segments == null || segments.isEmpty() ? null : segments.getLast();
             RosettaFeature feature = last == null ? null : last.getFeature();
-            if (feature instanceof RosettaMetaType || !(feature instanceof Attribute) || !rosettaEcoreUtil.hasReferenceAnnotation((Attribute) feature)) {
+            if (feature instanceof RosettaMetaType || !(feature instanceof Attribute attribute) || !rosettaEcoreUtil.hasReferenceAnnotation(attribute)) {
                 error("'" + o.getOperator() + "' can only be used with attributes annotated with [metadata reference] annotation.",
                         o, ExpressionPackage.Literals.ROSETTA_OPERATION__OPERATOR);
             }
         } else if (container instanceof ConstructorKeyValuePair kv) {
             RosettaFeature attr = kv.getKey();
-            if (!(attr instanceof Attribute) || !rosettaEcoreUtil.hasReferenceAnnotation((Attribute) attr)) {
+            if (!(attr instanceof Attribute attribute) || !rosettaEcoreUtil.hasReferenceAnnotation(attribute)) {
                 error("'" + o.getOperator() + "' can only be used with attributes annotated with [metadata reference] annotation.",
                         o, ExpressionPackage.Literals.ROSETTA_OPERATION__OPERATOR);
             }

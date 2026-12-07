@@ -18,16 +18,30 @@ package com.regnosys.rosetta.ide.server;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
 
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.lsp4j.ClientCapabilities;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeActionParams;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.DiagnosticTag;
+import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
+import org.eclipse.lsp4j.DidChangeWatchedFilesRegistrationOptions;
+import org.eclipse.lsp4j.FileSystemWatcher;
 import org.eclipse.lsp4j.FormattingOptions;
+import org.eclipse.lsp4j.InitializeParams;
+import org.eclipse.lsp4j.InitializeResult;
+import org.eclipse.lsp4j.InitializedParams;
 import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintParams;
+import org.eclipse.lsp4j.Registration;
+import org.eclipse.lsp4j.RegistrationParams;
 import org.eclipse.lsp4j.SemanticTokens;
 import org.eclipse.lsp4j.SemanticTokensDelta;
 import org.eclipse.lsp4j.SemanticTokensDeltaParams;
@@ -41,10 +55,12 @@ import org.eclipse.xtext.ide.server.codeActions.ICodeActionService2;
 import org.eclipse.xtext.ide.server.codeActions.ICodeActionService2.Options;
 import org.eclipse.xtext.resource.XtextResource;
 import org.eclipse.xtext.util.CancelIndicator;
+import org.eclipse.xtext.validation.Issue;
 
 import com.regnosys.rosetta.formatting2.FormattingOptionsService;
 import com.regnosys.rosetta.ide.inlayhints.IInlayHintsResolver;
 import com.regnosys.rosetta.ide.inlayhints.IInlayHintsService;
+import com.regnosys.rosetta.ide.server.diagnostics.WorkspaceDerivedDiagnosticsService;
 import com.regnosys.rosetta.ide.overrides.IParentsService;
 import com.regnosys.rosetta.ide.overrides.ParentsParams;
 import com.regnosys.rosetta.ide.overrides.ParentsResult;
@@ -53,6 +69,9 @@ import com.regnosys.rosetta.ide.serializer.SerializerWarmUpService;
 import com.regnosys.rosetta.ide.semantictokens.ISemanticTokensService;
 import com.regnosys.rosetta.ide.semantictokens.SemanticToken;
 import com.regnosys.rosetta.ide.util.CodeActionUtils;
+import com.regnosys.rosetta.config.file.RuneConfigurationFileProvider;
+import com.regnosys.rosetta.utils.RuneConfigurationHolder;
+import com.regnosys.rosetta.validation.RosettaIssueCodes;
 
 /**
  * TODO: contribute to Xtext.
@@ -61,10 +80,100 @@ import com.regnosys.rosetta.ide.util.CodeActionUtils;
 public class RosettaLanguageServerImpl extends LanguageServerImpl implements RosettaLanguageServer, RosettaTextDocumentService {
 	@Inject FormattingOptionsService formattingOptionsService;
 	@Inject CodeActionUtils codeActionUtils;
-	
+	@Inject RuneConfigurationHolder runeConfigurationHolder;
+	@Inject WorkspaceDerivedDiagnosticsService derivedDiagnosticsService;
+
+	// The canonical config file names are owned by RuneConfigurationFileProvider; reuse them here
+	// rather than duplicating the literals.
+	private static final List<String> CONFIG_FILE_NAMES =
+			List.of(RuneConfigurationFileProvider.FILE_NAME, RuneConfigurationFileProvider.LEGACY_FILE_NAME);
+
+	private ClientCapabilities clientCapabilities;
+
 	@Inject
 	void warmupSerializer(SerializerWarmUpService warmUpService) {
 		warmUpService.warmUp();
+	}
+
+	/**
+	 * Subclasses overriding this must call {@code super}: without it every unused-declaration marker turns
+	 * from a faded hint into a warning in the Problems panel, which is the opposite of the feature's intent.
+	 */
+	@Override
+	protected Diagnostic toDiagnostic(Issue issue) {
+		Diagnostic diagnostic = super.toDiagnostic(issue);
+		// Not every issue carries a code, so the constant goes on the left: throwing here would lose the
+		// diagnostics for the whole resource.
+		if (RosettaIssueCodes.UNUSED_DECLARATION.equals(issue.getCode())) {
+			diagnostic.setTags(List.of(DiagnosticTag.Unnecessary));
+			diagnostic.setSeverity(DiagnosticSeverity.Hint);
+		}
+		return diagnostic;
+	}
+
+	@Override
+	public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
+		this.clientCapabilities = params.getCapabilities();
+		return super.initialize(params);
+	}
+
+	/**
+	 * Subclasses overriding this must call {@code super}: without it the republish that corrects the markers
+	 * the first build published too early never happens.
+	 */
+	@Override
+	public void initialized(InitializedParams params) {
+		super.initialized(params);
+		// super's call above drains the publishes that were held back until now; this one has to land after
+		// them. Run as a write so it is serialised against builds like every other reader of the store.
+		getRequestManager().runWrite(() -> null, (cancelIndicator, ignored) -> {
+			derivedDiagnosticsService.republishDerivedDiagnostics();
+			return null;
+		});
+		registerConfigurationFileWatcher();
+	}
+
+	/**
+	 * Asks the client to notify us (via {@code workspace/didChangeWatchedFiles}) when a Rune
+	 * configuration file changes, so we can hot-reload it. No-op when the client cannot dynamically
+	 * register capabilities (e.g. a minimal LSP/BSP host client), in which case hot-reload is simply
+	 * unavailable.
+	 */
+	protected void registerConfigurationFileWatcher() {
+		if (!supportsWatchedFilesDynamicRegistration()) {
+			return;
+		}
+		List<FileSystemWatcher> watchers = CONFIG_FILE_NAMES.stream()
+				.map(name -> new FileSystemWatcher(Either.forLeft("**/" + name)))
+				.collect(Collectors.toList());
+		Registration registration = new Registration(UUID.randomUUID().toString(),
+				"workspace/didChangeWatchedFiles",
+				new DidChangeWatchedFilesRegistrationOptions(watchers));
+		getLanguageClient().registerCapability(new RegistrationParams(List.of(registration)));
+	}
+
+	private boolean supportsWatchedFilesDynamicRegistration() {
+		return clientCapabilities != null
+				&& clientCapabilities.getWorkspace() != null
+				&& clientCapabilities.getWorkspace().getDidChangeWatchedFiles() != null
+				&& Boolean.TRUE.equals(clientCapabilities.getWorkspace().getDidChangeWatchedFiles().getDynamicRegistration());
+	}
+
+	@Override
+	public void didChangeWatchedFiles(DidChangeWatchedFilesParams params) {
+		boolean configChanged = params.getChanges().stream().anyMatch(change -> isConfigFile(change.getUri()));
+		if (configChanged) {
+			// Reload the configuration and rebuild everything so generation and validation re-run with it.
+			runeConfigurationHolder.reload();
+			if (getWorkspaceManager() instanceof RosettaWorkspaceManager workspaceManager) {
+				workspaceManager.rebuildAll(CancelIndicator.NullImpl);
+			}
+		}
+		super.didChangeWatchedFiles(params);
+	}
+
+	private boolean isConfigFile(String uri) {
+		return uri != null && CONFIG_FILE_NAMES.stream().anyMatch(uri::endsWith);
 	}
 	
 	@Override

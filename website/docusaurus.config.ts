@@ -17,7 +17,7 @@ const config: Config = {
   },
 
   // Set the production url of your site here
-  url: 'https://rune-docs.netlify.app',
+  url: 'https://rune.finos.org',
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
   baseUrl: '/',
@@ -28,6 +28,10 @@ const config: Config = {
   projectName: 'rune-dsl', // Usually your repo name.
 
   onBrokenLinks: 'throw',
+
+  markdown: {
+    mermaid: true,
+  },
 
   // Even if you don't use internationalization, you can use this field to set
   // useful metadata like html lang. For example, if your site is Chinese, you
@@ -109,6 +113,7 @@ const config: Config = {
   } satisfies Preset.ThemeConfig,
 
   themes: [
+    '@docusaurus/theme-mermaid',
     [
       require.resolve("@easyops-cn/docusaurus-search-local"),
       {

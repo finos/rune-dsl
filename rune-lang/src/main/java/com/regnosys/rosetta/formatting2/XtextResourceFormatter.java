@@ -2,10 +2,14 @@ package com.regnosys.rosetta.formatting2;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.xtext.formatting2.FormatterPreferenceKeys;
 import org.eclipse.xtext.formatting2.FormatterRequest;
 import org.eclipse.xtext.formatting2.IFormatter2;
 import org.eclipse.xtext.formatting2.regionaccess.ITextRegionAccess;
@@ -14,6 +18,7 @@ import org.eclipse.xtext.formatting2.regionaccess.ITextReplacement;
 import org.eclipse.xtext.formatting2.regionaccess.TextRegionAccessBuilder;
 import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
 import org.eclipse.xtext.preferences.ITypedPreferenceValues;
+import org.eclipse.xtext.preferences.MapBasedPreferenceValues;
 import org.eclipse.xtext.resource.XtextResource;
 import org.eclipse.xtext.serializer.impl.Serializer;
 import org.eclipse.xtext.util.ITextRegion;
@@ -48,8 +53,8 @@ public class XtextResourceFormatter implements ResourceFormatterService {
 	public void formatCollection(Collection<Resource> resources, ITypedPreferenceValues preferences,
 			IFormattedResourceAcceptor acceptor) {
 		resources.stream().forEach(resource -> {
-			if (resource instanceof XtextResource) {
-				String formattedContents = formatXtextResource((XtextResource) resource, preferences);
+			if (resource instanceof XtextResource xtextResource) {
+				String formattedContents = formatXtextResource(xtextResource, preferences);
 				if (formattedContents != null) {
 					acceptor.accept(resource, formattedContents);
 				}
@@ -69,26 +74,32 @@ public class XtextResourceFormatter implements ResourceFormatterService {
 		LOGGER.debug("Formatting file at location " + resource.getURI());
 
 		// setup request and formatter
+		ITextRegionAccess regionAccess = getRegionAccess(resource);
 		FormatterRequest req = formatterRequestProvider.get();
-		req.setPreferences(preferences);
+		req.setPreferences(withDocumentLineSeparator(preferences, regionAccess));
 		IFormatter2 formatter = iFormatter2Provider.get();
 
-		ITextRegionAccess regionAccess = getRegionAccess(resource);
 		req.setTextRegionAccess(regionAccess);
 
 		// list contains all the replacements which should be applied to resource
 		List<ITextReplacement> replacements;
 		try {
-			replacements = formatter.format(req); // throws exception
+			replacements = new ArrayList<>(formatter.format(req)); // throws exception
 		} catch (RuntimeException e) {
 			LOGGER.error("RuntimeException in " + resource.getURI() + ": " + e.getMessage(), e);
 			replacements = new ArrayList<>();
 		}
 
 		// get text replacement for optimized imports
-		ITextReplacement importsReplacement = formattedImportsReplacement(resource, regionAccess);
-		if (importsReplacement != null)
-			replacements.add(importsReplacement);
+		FormattedImportsReplacement importsReplacement = formattedImportsReplacement(resource, regionAccess);
+		if (importsReplacement != null) {
+			ITextRegion importsRegion = importsReplacement.importsRegion();
+			int importsStart = importsRegion.getOffset();
+			int importsEnd = importsStart + importsRegion.getLength();
+			replacements.removeIf(replacement -> overlaps(replacement, importsStart, importsEnd));
+			replacements.add(importsReplacement.replacement());
+		}
+		replacements.sort(Comparator.comparingInt(ITextReplacement::getOffset));
 
 		// formatting using TextRegionRewriter
 		ITextRegionRewriter regionRewriter = regionAccess.getRewriter();
@@ -97,7 +108,27 @@ public class XtextResourceFormatter implements ResourceFormatterService {
 		return formattedString;
 	}
 
-	public ITextReplacement formattedImportsReplacement(XtextResource resource, ITextRegionAccess regionAccess) {
+	/**
+	 * Unless the caller deliberately configured a line separator, format using the
+	 * separator the document already uses: Xtext's built-in fallback is the platform
+	 * separator, which would mix line endings when formatting a document that was
+	 * written on another operating system. Documents without line breaks default
+	 * to "\n".
+	 */
+	private ITypedPreferenceValues withDocumentLineSeparator(ITypedPreferenceValues preferences,
+			ITextRegionAccess regionAccess) {
+		String configured = preferences == null ? null
+				: preferences.getPreference(FormatterPreferenceKeys.lineSeparator);
+		if (configured != null && !configured.equals(FormatterPreferenceKeys.lineSeparator.getDefaultValue())) {
+			return preferences;
+		}
+		String documentSeparator = regionAccess.regionForDocument().getText().contains("\r\n") ? "\r\n" : "\n";
+		Map<String, String> overrides = new HashMap<>();
+		overrides.put(FormatterPreferenceKeys.lineSeparator.getId(), documentSeparator);
+		return new MapBasedPreferenceValues(preferences, overrides);
+	}
+
+	public FormattedImportsReplacement formattedImportsReplacement(XtextResource resource, ITextRegionAccess regionAccess) {
 		RosettaModel model = (RosettaModel) resource.getContents().get(0);
 		ITextRegion importsRegion = getImportsTextRegion(model.getImports());
 
@@ -106,8 +137,15 @@ public class XtextResourceFormatter implements ResourceFormatterService {
 
 		importManagementService.cleanupImports(model);
 		String sortedImportsText = importManagementService.toString(model.getImports());
-		return regionAccess.getRewriter().createReplacement(importsRegion.getOffset(), importsRegion.getLength(),
-				sortedImportsText);
+		ITextReplacement replacement = regionAccess.getRewriter().createReplacement(importsRegion.getOffset(),
+				importsRegion.getLength(), sortedImportsText);
+		return new FormattedImportsReplacement(importsRegion, replacement);
+	}
+
+	private boolean overlaps(ITextReplacement replacement, int start, int end) {
+		int replacementStart = replacement.getOffset();
+		int replacementEnd = replacementStart + replacement.getLength();
+		return replacementStart < end && start < replacementEnd;
 	}
 	
 	private ITextRegionAccess getRegionAccess(XtextResource resource) {
@@ -132,10 +170,13 @@ public class XtextResourceFormatter implements ResourceFormatterService {
 		}
 
 		Import firstImport = imports.get(0);
-		Import lastImport = imports.get(imports.size() - 1);
+		Import lastImport = imports.getLast();
 		ITextRegion firstRegion = NodeModelUtils.getNode(firstImport).getTextRegion();
 		ITextRegion lastRegion = NodeModelUtils.getNode(lastImport).getTextRegion();
 
 		return firstRegion.merge(lastRegion);
+	}
+
+	public record FormattedImportsReplacement(ITextRegion importsRegion, ITextReplacement replacement) {
 	}
 }
