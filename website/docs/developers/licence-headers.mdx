@@ -1,0 +1,57 @@
+---
+title: Licence headers
+sidebar_label: Licence headers
+description: "Write the model's copyright and licence at the top of every file generated from it."
+slug: /developers/licence-headers
+---
+
+# Licence headers
+
+A model can name the licence it is published under, and the code generators then write that
+licence at the top of every file they generate from it. Someone who receives only the generated
+code, in a jar or a package, can see the terms it is under without going back to the model.
+
+## Declaring the licence
+
+The licence goes in the `model` section of the `rune-config.yml`:
+
+```yaml
+model:
+  name: Common Domain Model
+  license:
+    identifier: Apache-2.0
+    copyright: Copyright 2021 FINOS and CDM Participants
+```
+
+- `identifier` is the licence's [SPDX identifier](https://spdx.org/licenses/).
+- `copyright` is the copyright notice, written as given.
+
+Both are required, and each must be one line. Without a `license` section, generated files carry no
+header, as before.
+
+## What gets written
+
+Every generated file starts with the two lines, in the comment syntax of its file type. A
+generated Java class starts:
+
+```java
+/*
+ * Copyright 2021 FINOS and CDM Participants
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package cdm.base.math;
+```
+
+This applies to the Java generator and to any external code generator run by the Rune build, since
+both write their files through the same step. The file type is decided by its extension:
+
+| Comment syntax | Extensions |
+|---|---|
+| `/* … */` | `.java`, `.ts`, `.js`, `.scala`, `.kt`, `.cs`, `.go`, `.groovy` |
+| `#` | `.py`, `.toml`, `.yml`, `.yaml`, `.properties`, `.sh` |
+| `--` | `.daml` |
+| `<!-- … -->` | `.xml`, `.xsd` |
+
+A shebang line or an XML declaration stays first, with the header after it. A file of any other
+type, such as JSON, has no comment syntax and is written without a header: ship the licence beside
+those files instead, for example as a `LICENSE` file in the archive that contains them.
