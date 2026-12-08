@@ -17,6 +17,7 @@
 package com.regnosys.rosetta.generator.license;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
@@ -60,5 +61,44 @@ class LicenseHeaderInserterTest {
 		assertEquals("{}", inserter.insert("schema.json", "{}").toString());
 		assertEquals("data", inserter.insert("model.xlsx", "data").toString());
 		assertEquals("data", inserter.insert("dir.java/README", "data").toString());
+	}
+
+	@Test
+	void theHeaderGoesAfterAnXmlDeclarationOnTheSameLineAsTheRootElement() {
+		assertEquals("<?xml version=\"1.0\"?>\n<!--\n  Copyright 2021 FINOS\n  SPDX-License-Identifier: Apache-2.0\n-->\n<a>\n</a>",
+				inserter.insert("a.xml", "<?xml version=\"1.0\"?><a>\n</a>").toString());
+	}
+
+	@Test
+	void aByteOrderMarkStaysFirst() {
+		assertEquals("\uFEFF<?xml version=\"1.0\"?>\n<!--\n  Copyright 2021 FINOS\n  SPDX-License-Identifier: Apache-2.0\n-->\n<a/>",
+				inserter.insert("a.xml", "\uFEFF<?xml version=\"1.0\"?>\n<a/>").toString());
+	}
+
+	@Test
+	void aPythonEncodingDeclarationStaysWithinTheFirstTwoLines() {
+		assertEquals("#!/usr/bin/env python\n# -*- coding: latin-1 -*-\n#\n# Copyright 2021 FINOS\n# SPDX-License-Identifier: Apache-2.0\n#\nx = 1\n",
+				inserter.insert("a.py", "#!/usr/bin/env python\n# -*- coding: latin-1 -*-\nx = 1\n").toString());
+	}
+
+	@Test
+	void goGetsLineCommentsSoBuildConstraintsStillApply() {
+		assertEquals("//\n// Copyright 2021 FINOS\n// SPDX-License-Identifier: Apache-2.0\n//\n//go:build linux\n",
+				inserter.insert("a.go", "//go:build linux\n").toString());
+	}
+
+	@Test
+	void theFilesLineEndingsAreKept() {
+		assertEquals("/*\r\n * Copyright 2021 FINOS\r\n * SPDX-License-Identifier: Apache-2.0\r\n */\r\npackage a;\r\n",
+				inserter.insert("a/B.java", "package a;\r\n").toString());
+	}
+
+	@Test
+	void aCopyrightThatWouldEndTheCommentFails() {
+		LicenseHeaderInserter closing = new LicenseHeaderInserter(new SpdxLicense("MIT", "Copyright A */ B"));
+		assertThrows(IllegalArgumentException.class, () -> closing.insert("a/B.java", "package a;"));
+		LicenseHeaderInserter dashes = new LicenseHeaderInserter(new SpdxLicense("MIT", "Copyright 2021--2024 A"));
+		assertThrows(IllegalArgumentException.class, () -> dashes.insert("a.xml", "<a/>"));
+		assertEquals("#\n# Copyright 2021--2024 A\n# SPDX-License-Identifier: MIT\n#\nx\n", dashes.insert("a.py", "x\n").toString());
 	}
 }

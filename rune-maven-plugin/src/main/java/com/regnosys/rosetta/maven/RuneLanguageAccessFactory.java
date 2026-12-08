@@ -67,7 +67,7 @@ public class RuneLanguageAccessFactory {
                 result.put(extension, languageAccess);
             }
         } catch (Exception e) {
-            throw new IllegalStateException("Failed to load language setup for class '" + rosettaConfig + "'.", e);
+            throw new IllegalStateException("Failed to load language setup for class '" + languageGenConf.getSetup() + "'.", e);
         }
         return result;
     }

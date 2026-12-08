@@ -36,6 +36,9 @@ The build fails if the file cannot be read, lacks either tag, gives `NOASSERTION
 spreads the copyright over several lines. Without `licenseFile`, generated files carry no header,
 as before. The same file is what the Python generator reads with `--license-file`.
 
+An incremental build may not regenerate a model whose only change is its licence file. After changing
+`LICENSE.spdx`, run a clean build so every generated file gets the new header.
+
 ## What gets written
 
 Every generated file starts with the two lines, in the comment syntax of its file type. A
@@ -54,11 +57,14 @@ both write their files through the same step. The file type is decided by its ex
 
 | Comment syntax | Extensions |
 |---|---|
-| `/* … */` | `.java`, `.ts`, `.js`, `.scala`, `.kt`, `.cs`, `.go`, `.groovy` |
+| `/* … */` | `.java`, `.ts`, `.js`, `.scala`, `.kt`, `.cs`, `.groovy` |
+| `//` | `.go` |
 | `#` | `.py`, `.toml`, `.yml`, `.yaml`, `.properties`, `.sh` |
 | `--` | `.daml` |
 | `<!-- … -->` | `.xml`, `.xsd` |
 
-A shebang line or an XML declaration stays first, with the header after it. A file of any other
+A byte order mark, a shebang line, an XML declaration or a Python encoding declaration stays first,
+with the header after it. The build fails if the copyright contains `*/` and a `/* … */` file is
+generated, or contains `--` and an XML file is generated, since either would end the comment early. A file of any other
 type, such as JSON, has no comment syntax and is written without a header: ship the licence beside
 those files instead, for example as a `LICENSE` file in the archive that contains them.
