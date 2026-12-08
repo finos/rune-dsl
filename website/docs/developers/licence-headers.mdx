@@ -1,14 +1,14 @@
 ---
 title: Licence headers
 sidebar_label: Licence headers
-description: "Write the licence a model's LICENSE.spdx declares at the top of every file generated from it."
+description: "Write the licence a model's LICENSE.spdx declares at the top of the files generated from it."
 slug: /developers/licence-headers
 ---
 
 # Licence headers
 
 A model can give the build its `LICENSE.spdx`, and the code generators then write the licence it
-declares at the top of every file they generate. Someone who receives only the generated code, in
+declares at the top of the files they generate. Someone who receives only the generated code, in
 a jar or a package, can see the terms it is under without going back to the model.
 
 ## Giving the build the licence file
@@ -25,7 +25,7 @@ Point the `rune-maven-plugin` at the model's SPDX tag-value file:
 </plugin>
 ```
 
-Two of its tags are used, and both are required:
+Two tags of its first package are used, and both are required:
 
 ```
 PackageLicenseDeclared: Apache-2.0
@@ -36,12 +36,12 @@ The build fails if the file cannot be read, lacks either tag, gives `NOASSERTION
 spreads the copyright over several lines. Without `licenseFile`, generated files carry no header,
 as before. The same file is what the Python generator reads with `--license-file`.
 
-An incremental build may not regenerate a model whose only change is its licence file. After changing
-`LICENSE.spdx`, run a clean build so every generated file gets the new header.
+The plugin remembers the licence each build used, and when it changes the next build regenerates
+every model, even with `incrementalXtextBuild` on.
 
 ## What gets written
 
-Every generated file starts with the two lines, in the comment syntax of its file type. A
+Each generated file of a type listed below starts with the two lines, in that type's comment syntax. A
 generated Java class starts:
 
 ```java
@@ -63,8 +63,12 @@ both write their files through the same step. The file type is decided by its ex
 | `--` | `.daml` |
 | `<!-- … -->` | `.xml`, `.xsd` |
 
-A byte order mark, a shebang line, an XML declaration or a Python encoding declaration stays first,
-with the header after it. The build fails if the copyright contains `*/` and a `/* … */` file is
-generated, or contains `--` and an XML file is generated, since either would end the comment early. A file of any other
+A byte order mark, a shebang line, an XML declaration or a Python encoding declaration on the first
+or second line stays above the header. In Go the header is followed by an empty line, so Go does not
+read it as the package's documentation.
+
+The build fails if the licence text would end or break the comment: `*/` in a `/* … */` file, also
+`/*` in Scala or Kotlin (whose comments nest) and `\u` in Java (which javac reads inside comments),
+or `--` in an XML file. A file of any other
 type, such as JSON, has no comment syntax and is written without a header: ship the licence beside
 those files instead, for example as a `LICENSE` file in the archive that contains them.

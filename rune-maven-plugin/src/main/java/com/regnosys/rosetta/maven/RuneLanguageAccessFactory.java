@@ -16,7 +16,7 @@
 
 package com.regnosys.rosetta.maven;
 
-import java.nio.file.Path;
+import com.regnosys.rosetta.generator.license.SpdxLicense;
 
 import com.google.inject.Injector;
 import com.regnosys.rosetta.RosettaStandaloneSetup;
@@ -34,15 +34,15 @@ import java.util.Map;
  */
 public class RuneLanguageAccessFactory {
 
-    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, ClassLoader compilerClassLoder, ClassLoader classpathClassLoader) {
-        return createLanguageAccess(languageGenConf, rosettaConfig, null, compilerClassLoder, classpathClassLoader);
+    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, ClassLoader compilerClassLoader, ClassLoader classpathClassLoader) {
+        return createLanguageAccess(languageGenConf, rosettaConfig, null, compilerClassLoader, classpathClassLoader);
     }
 
-    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, Path licenseFile, ClassLoader compilerClassLoder, ClassLoader classpathClassLoader) {
+    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, SpdxLicense license, ClassLoader compilerClassLoader, ClassLoader classpathClassLoader) {
         Map<String, LanguageAccess> result = new HashMap<String, LanguageAccess>();
 
         try {
-            Class<?> loadClass = compilerClassLoder.loadClass(languageGenConf.getSetup());
+            Class<?> loadClass = compilerClassLoader.loadClass(languageGenConf.getSetup());
             if (!RosettaStandaloneSetup.class.isAssignableFrom(loadClass)) {
                 throw new IllegalArgumentException("Language setup class " + languageGenConf.getSetup()
                         + " must implement " + RosettaStandaloneSetup.class.getName());
@@ -57,7 +57,7 @@ public class RuneLanguageAccessFactory {
             if (classpathClassLoader != null) {
                 setup.setClasspathClassLoader(classpathClassLoader);
             }
-            setup.setLicenseFile(licenseFile);
+            setup.setLicense(license);
             Injector injector = setup.createInjectorAndDoEMFRegistration();
 
             IResourceServiceProvider singletonServiceProvider = injector.getInstance(SingletonGeneratorResourceServiceProvider.class);
