@@ -20,12 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
-import com.regnosys.rosetta.config.RuneLicenseConfiguration;
-
 class LicenseHeaderInserterTest {
 
 	private final LicenseHeaderInserter inserter =
-			new LicenseHeaderInserter(new RuneLicenseConfiguration("Apache-2.0", "Copyright 2021 FINOS"));
+			new LicenseHeaderInserter(new SpdxLicense("Apache-2.0", "Copyright 2021 FINOS"));
 
 	@Test
 	void javaGetsABlockComment() {

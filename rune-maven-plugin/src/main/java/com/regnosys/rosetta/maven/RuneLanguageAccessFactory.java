@@ -16,6 +16,8 @@
 
 package com.regnosys.rosetta.maven;
 
+import java.nio.file.Path;
+
 import com.google.inject.Injector;
 import com.regnosys.rosetta.RosettaStandaloneSetup;
 import org.eclipse.xtext.builder.standalone.ILanguageConfiguration;
@@ -32,7 +34,7 @@ import java.util.Map;
  */
 public class RuneLanguageAccessFactory {
 
-    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, ClassLoader compilerClassLoder, ClassLoader classpathClassLoader) {
+    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, Path licenseFile, ClassLoader compilerClassLoder, ClassLoader classpathClassLoader) {
         Map<String, LanguageAccess> result = new HashMap<String, LanguageAccess>();
 
         try {
@@ -50,6 +52,9 @@ public class RuneLanguageAccessFactory {
             // classpath so dependency serializationConfig entries are discovered and unioned.
             if (classpathClassLoader != null) {
                 setup.setClasspathClassLoader(classpathClassLoader);
+            }
+            if (licenseFile != null) {
+                setup.setLicenseFile(licenseFile);
             }
             Injector injector = setup.createInjectorAndDoEMFRegistration();
 

@@ -19,7 +19,6 @@ package com.regnosys.rosetta.generator.license;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Collections;
 import java.util.Map;
 
 import javax.inject.Inject;
@@ -29,11 +28,8 @@ import org.eclipse.xtext.testing.extensions.InjectionExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import com.regnosys.rosetta.config.RuneLicenseConfiguration;
-import com.regnosys.rosetta.config.RuneModelConfiguration;
 import com.regnosys.rosetta.tests.RosettaTestInjectorProvider;
 import com.regnosys.rosetta.tests.util.CodeGeneratorTestHelper;
-import com.regnosys.rosetta.utils.RuneConfigurationHolder;
 
 @ExtendWith(InjectionExtension.class)
 @InjectWith(RosettaTestInjectorProvider.class)
@@ -51,16 +47,17 @@ class GeneratedLicenseHeaderTest {
 	@Inject
 	private CodeGeneratorTestHelper generatorTestHelper;
 	@Inject
-	private RuneConfigurationHolder configuration;
+	private ModelLicenseHolder modelLicense;
 
 	@Test
 	void everyGeneratedJavaFileStartsWithTheModelsLicence() {
 		Map<String, String> code;
-		try (RuneConfigurationHolder.Scope scope = configuration.overlay(config -> config.toBuilder()
-				.model(new RuneModelConfiguration("Demo", Collections.emptyList(), null,
-						new RuneLicenseConfiguration("Apache-2.0", "Copyright 2021 FINOS and CDM Participants")))
-				.build())) {
+		modelLicense.set(new SpdxLicense("Apache-2.0", "Copyright 2021 FINOS and CDM Participants"));
+		try {
 			code = generatorTestHelper.generateCode(MODEL);
+		} finally {
+			// The holder is a singleton shared with every other test in this injector.
+			modelLicense.set(null);
 		}
 
 		assertTrue(code.containsKey("demo.licence.Trade"), code.keySet().toString());
