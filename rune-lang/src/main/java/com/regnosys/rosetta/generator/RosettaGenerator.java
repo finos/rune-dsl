@@ -21,6 +21,9 @@ import com.regnosys.rosetta.generator.java.object.validators.TypeFormatValidator
 import com.regnosys.rosetta.generator.java.reports.ReportGenerator;
 import com.regnosys.rosetta.generator.java.reports.RuleGenerator;
 import com.regnosys.rosetta.generator.resourcefsa.ResourceAwareFSAFactory;
+import com.regnosys.rosetta.generator.license.LicenseHeaderFileSystemAccess;
+import com.regnosys.rosetta.generator.license.LicenseHeaderInserter;
+import com.regnosys.rosetta.config.RuneLicenseConfiguration;
 import com.regnosys.rosetta.rosetta.RosettaModel;
 import com.rosetta.util.DemandableLock;
 import jakarta.inject.Inject;
@@ -94,7 +97,8 @@ public class RosettaGenerator implements IGenerator2 {
 
 	private final Map<ResourceSet, DemandableLock> locks = new HashMap<>();
 
-	public void beforeAllGenerate(ResourceSet resourceSet, IFileSystemAccess2 fsa2, IGeneratorContext context) {
+	public void beforeAllGenerate(ResourceSet resourceSet, IFileSystemAccess2 targetFsa, IGeneratorContext context) {
+		IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 		LOGGER.trace("Starting the before all generate method");
 		DemandableLock lock = locks.computeIfAbsent(resourceSet, rs -> new DemandableLock());
 		try {
@@ -120,7 +124,8 @@ public class RosettaGenerator implements IGenerator2 {
 	}
 
 	@Override
-	public void beforeGenerate(Resource resource, IFileSystemAccess2 fsa2, IGeneratorContext context) {
+	public void beforeGenerate(Resource resource, IFileSystemAccess2 targetFsa, IGeneratorContext context) {
+		IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 		if (!isIgnoredFile(resource)) {
 			LOGGER.trace("Starting the before generate method for " + resource.getURI().toString());
 			DemandableLock lock = locks.computeIfAbsent(resource.getResourceSet(), rs -> new DemandableLock());
@@ -152,7 +157,8 @@ public class RosettaGenerator implements IGenerator2 {
 	}
 
 	@Override
-	public void doGenerate(Resource resource, IFileSystemAccess2 fsa2, IGeneratorContext context) {
+	public void doGenerate(Resource resource, IFileSystemAccess2 targetFsa, IGeneratorContext context) {
+		IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 		if (!isIgnoredFile(resource)) {
 			LOGGER.trace("Starting the main generate method for " + resource.getURI().toString());
 			IFileSystemAccess2 fsa = fsaFactory.resourceAwareFSA(resource, fsa2, false);
@@ -213,7 +219,8 @@ public class RosettaGenerator implements IGenerator2 {
 	}
 
 	@Override
-	public void afterGenerate(Resource resource, IFileSystemAccess2 fsa2, IGeneratorContext context) {
+	public void afterGenerate(Resource resource, IFileSystemAccess2 targetFsa, IGeneratorContext context) {
+		IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 		if (!isIgnoredFile(resource)) {
 			LOGGER.trace("Starting the after generate method for " + resource.getURI().toString());
 			DemandableLock lock = locks.computeIfAbsent(resource.getResourceSet(), rs -> new DemandableLock());
@@ -251,7 +258,8 @@ public class RosettaGenerator implements IGenerator2 {
 		}
 	}
 
-	public void afterAllGenerate(ResourceSet resourceSet, IFileSystemAccess2 fsa2, IGeneratorContext context) {
+	public void afterAllGenerate(ResourceSet resourceSet, IFileSystemAccess2 targetFsa, IGeneratorContext context) {
+		IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 		LOGGER.trace("Starting the after all generate method");
 		DemandableLock lock = locks.computeIfAbsent(resourceSet, rs -> new DemandableLock());
 		try {
@@ -279,6 +287,12 @@ public class RosettaGenerator implements IGenerator2 {
 
 	private boolean shouldGenerate(RosettaModel model) {
 		return configuration.get().getGenerators().getNamespaceFilter().test(model.getName()) || model.isOverridden();
+	}
+
+	// Every generated file, ours or an external generator's, is written through the returned access.
+	private IFileSystemAccess2 withLicenseHeader(IFileSystemAccess2 fsa) {
+		RuneLicenseConfiguration license = configuration.get().getModel().getLicense();
+		return license == null ? fsa : new LicenseHeaderFileSystemAccess(fsa, new LicenseHeaderInserter(license));
 	}
 
 	private boolean isIgnoredFile(Resource resource) {
