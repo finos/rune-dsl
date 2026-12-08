@@ -18,47 +18,15 @@ package com.regnosys.rosetta.generator.license;
 
 import java.util.Objects;
 
-/** A model's licence and copyright, as its {@code LICENSE.spdx} declares them. */
-public final class SpdxLicense {
-	private final String identifier;
-	private final String copyright;
-
-	/**
-	 * @param identifier the SPDX licence identifier, for example {@code Apache-2.0}
-	 * @param copyright  the copyright notice, for example {@code Copyright 2021 FINOS and CDM Participants}
-	 */
-	public SpdxLicense(String identifier, String copyright) {
-		this.identifier = Objects.requireNonNull(identifier);
-		this.copyright = Objects.requireNonNull(copyright);
-	}
-
-	public String getIdentifier() {
-		return identifier;
-	}
-
-	public String getCopyright() {
-		return copyright;
-	}
-
-	@Override
-	public boolean equals(Object o) {
-		if (this == o) {
-			return true;
-		}
-		if (!(o instanceof SpdxLicense)) {
-			return false;
-		}
-		SpdxLicense that = (SpdxLicense) o;
-		return identifier.equals(that.identifier) && copyright.equals(that.copyright);
-	}
-
-	@Override
-	public int hashCode() {
-		return Objects.hash(identifier, copyright);
-	}
-
-	@Override
-	public String toString() {
-		return identifier + ", " + copyright;
+/**
+ * A model's licence and copyright, as its {@code LICENSE.spdx} declares them.
+ *
+ * @param identifier the SPDX licence identifier, for example {@code Apache-2.0}
+ * @param copyright  the copyright notice, for example {@code Copyright 2021 FINOS and CDM Participants}
+ */
+public record SpdxLicense(String identifier, String copyright) {
+	public SpdxLicense {
+		Objects.requireNonNull(identifier);
+		Objects.requireNonNull(copyright);
 	}
 }

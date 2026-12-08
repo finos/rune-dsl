@@ -16,6 +16,8 @@
 
 package com.regnosys.rosetta.generator.license;
 
+import com.google.common.io.Files;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,7 +70,7 @@ public class LicenseHeaderInserter {
 
 	public LicenseHeaderInserter(SpdxLicense license) {
 		Objects.requireNonNull(license);
-		this.lines = List.of(license.getCopyright(), "SPDX-License-Identifier: " + license.getIdentifier());
+		this.lines = List.of(license.copyright(), "SPDX-License-Identifier: " + license.identifier());
 	}
 
 	/** Returns {@code contents} with the header inserted, or unchanged when the file's format has no comments. */
@@ -95,10 +97,6 @@ public class LicenseHeaderInserter {
 	}
 
 	private static CommentStyle styleOf(String fileName) {
-		int dot = fileName.lastIndexOf('.');
-		if (dot < 0 || dot < fileName.lastIndexOf('/')) {
-			return null;
-		}
-		return STYLE_BY_EXTENSION.get(fileName.substring(dot + 1).toLowerCase(Locale.ROOT));
+		return STYLE_BY_EXTENSION.get(Files.getFileExtension(fileName).toLowerCase(Locale.ROOT));
 	}
 }

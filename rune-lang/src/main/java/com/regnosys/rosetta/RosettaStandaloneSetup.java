@@ -104,14 +104,8 @@ public class RosettaStandaloneSetup extends RosettaStandaloneSetupGenerated {
         if (configFile == null && classpathClassLoader == null) {
             return;
         }
-        RuneConfigurationFileProvider fileProvider = injector.getInstance(RuneConfigurationFileProvider.class);
-        if (fileProvider != injector.getInstance(RuneConfigurationFileProvider.class)) {
-            throw new IllegalStateException(RuneConfigurationFileProvider.class.getSimpleName()
-                    + " is not bound as a singleton in " + getClass().getName() + "'s injector, so the configured "
-                    + "config file and classpath classloader would not reach the instance that reads the "
-                    + "configuration. Remove the non-singleton binding of "
-                    + RuneConfigurationFileProvider.class.getName() + " from the runtime module.");
-        }
+        RuneConfigurationFileProvider fileProvider = requireSingleton(injector, RuneConfigurationFileProvider.class,
+                "the configured config file and classpath classloader would not reach the instance that reads the configuration");
         if (configFile != null) {
             fileProvider.setConfigFile(configFile);
         }
@@ -125,12 +119,18 @@ public class RosettaStandaloneSetup extends RosettaStandaloneSetupGenerated {
         if (licenseFile == null) {
             return;
         }
-        ModelLicenseHolder holder = injector.getInstance(ModelLicenseHolder.class);
-        if (holder != injector.getInstance(ModelLicenseHolder.class)) {
-            throw new IllegalStateException(ModelLicenseHolder.class.getSimpleName() + " is not bound as a singleton in "
-                    + getClass().getName() + "'s injector, so the licence read from " + licenseFile
-                    + " would not reach the code generator.");
+        requireSingleton(injector, ModelLicenseHolder.class,
+                "the licence read from " + licenseFile + " would not reach the code generator").set(new SpdxLicenseReader().read(licenseFile));
+    }
+
+    // Settings applied to a non-singleton instance would never reach the one that reads them.
+    private <T> T requireSingleton(Injector injector, Class<T> type, String consequence) {
+        T instance = injector.getInstance(type);
+        if (instance != injector.getInstance(type)) {
+            throw new IllegalStateException(type.getSimpleName() + " is not bound as a singleton in "
+                    + getClass().getName() + "'s injector, so " + consequence + ". Remove the non-singleton binding of "
+                    + type.getName() + " from the runtime module.");
         }
-        holder.set(new SpdxLicenseReader().read(licenseFile));
+        return instance;
     }
 }

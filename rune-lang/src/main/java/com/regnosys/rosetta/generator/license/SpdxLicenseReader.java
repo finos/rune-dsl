@@ -29,8 +29,8 @@ import java.util.Set;
  * {@code PackageLicenseDeclared} and {@code PackageCopyrightText}. Other tags are ignored.
  */
 public class SpdxLicenseReader {
-	static final String LICENSE_TAG = "PackageLicenseDeclared";
-	static final String COPYRIGHT_TAG = "PackageCopyrightText";
+	private static final String LICENSE_TAG = "PackageLicenseDeclared";
+	private static final String COPYRIGHT_TAG = "PackageCopyrightText";
 
 	// SPDX's way of saying a value is not given.
 	private static final Set<String> NO_VALUE = Set.of("NOASSERTION", "NONE");
