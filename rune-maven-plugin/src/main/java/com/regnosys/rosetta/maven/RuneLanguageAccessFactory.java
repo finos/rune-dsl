@@ -34,6 +34,10 @@ import java.util.Map;
  */
 public class RuneLanguageAccessFactory {
 
+    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, ClassLoader compilerClassLoder, ClassLoader classpathClassLoader) {
+        return createLanguageAccess(languageGenConf, rosettaConfig, null, compilerClassLoder, classpathClassLoader);
+    }
+
     public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, Path licenseFile, ClassLoader compilerClassLoder, ClassLoader classpathClassLoader) {
         Map<String, LanguageAccess> result = new HashMap<String, LanguageAccess>();
 
@@ -53,9 +57,7 @@ public class RuneLanguageAccessFactory {
             if (classpathClassLoader != null) {
                 setup.setClasspathClassLoader(classpathClassLoader);
             }
-            if (licenseFile != null) {
-                setup.setLicenseFile(licenseFile);
-            }
+            setup.setLicenseFile(licenseFile);
             Injector injector = setup.createInjectorAndDoEMFRegistration();
 
             IResourceServiceProvider singletonServiceProvider = injector.getInstance(SingletonGeneratorResourceServiceProvider.class);

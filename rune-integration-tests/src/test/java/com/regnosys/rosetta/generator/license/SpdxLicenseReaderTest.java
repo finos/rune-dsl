@@ -53,7 +53,7 @@ class SpdxLicenseReaderTest {
 		Path file = write("PackageLicenseDeclared: Apache-2.0\n"
 				+ "PackageCopyrightText: <text>Copyright 2021 FINOS</text>\n");
 
-		assertEquals("Copyright 2021 FINOS", reader.read(file).getCopyright());
+		assertEquals("Copyright 2021 FINOS", reader.read(file).copyright());
 	}
 
 	@Test

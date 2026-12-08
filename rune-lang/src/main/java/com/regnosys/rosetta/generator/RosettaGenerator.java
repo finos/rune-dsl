@@ -127,8 +127,8 @@ public class RosettaGenerator implements IGenerator2 {
 
 	@Override
 	public void beforeGenerate(Resource resource, IFileSystemAccess2 targetFsa, IGeneratorContext context) {
-		IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 		if (!isIgnoredFile(resource)) {
+			IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 			LOGGER.trace("Starting the before generate method for " + resource.getURI().toString());
 			DemandableLock lock = locks.computeIfAbsent(resource.getResourceSet(), rs -> new DemandableLock());
 			IFileSystemAccess2 fsa = fsaFactory.resourceAwareFSA(resource, fsa2, true);
@@ -160,8 +160,8 @@ public class RosettaGenerator implements IGenerator2 {
 
 	@Override
 	public void doGenerate(Resource resource, IFileSystemAccess2 targetFsa, IGeneratorContext context) {
-		IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 		if (!isIgnoredFile(resource)) {
+			IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 			LOGGER.trace("Starting the main generate method for " + resource.getURI().toString());
 			IFileSystemAccess2 fsa = fsaFactory.resourceAwareFSA(resource, fsa2, false);
 			DemandableLock lock = locks.computeIfAbsent(resource.getResourceSet(), rs -> new DemandableLock());
@@ -222,8 +222,8 @@ public class RosettaGenerator implements IGenerator2 {
 
 	@Override
 	public void afterGenerate(Resource resource, IFileSystemAccess2 targetFsa, IGeneratorContext context) {
-		IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 		if (!isIgnoredFile(resource)) {
+			IFileSystemAccess2 fsa2 = withLicenseHeader(targetFsa);
 			LOGGER.trace("Starting the after generate method for " + resource.getURI().toString());
 			DemandableLock lock = locks.computeIfAbsent(resource.getResourceSet(), rs -> new DemandableLock());
 			IFileSystemAccess2 fsa = fsaFactory.resourceAwareFSA(resource, fsa2, true);
