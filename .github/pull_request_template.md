@@ -1,5 +1,9 @@
 Please include a summary of the change and the issue/story number.
 
+## Downstream impact
+
+- [ ] **No downstream impact** — this change does not affect the CDM or any extension model, so every row of the DSL Impact Summary below is "No" and no Working Group approval is needed.
+
 ## Type of change
 
 Please delete options that are not relevant.
