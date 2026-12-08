@@ -16,6 +16,8 @@
 
 package com.regnosys.rosetta.maven;
 
+import com.regnosys.rosetta.generator.license.SpdxLicense;
+
 import com.google.inject.Injector;
 import com.regnosys.rosetta.RosettaStandaloneSetup;
 import org.eclipse.xtext.builder.standalone.ILanguageConfiguration;
@@ -32,11 +34,15 @@ import java.util.Map;
  */
 public class RuneLanguageAccessFactory {
 
-    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, ClassLoader compilerClassLoder, ClassLoader classpathClassLoader) {
+    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, ClassLoader compilerClassLoader, ClassLoader classpathClassLoader) {
+        return createLanguageAccess(languageGenConf, rosettaConfig, null, compilerClassLoader, classpathClassLoader);
+    }
+
+    public Map<String, LanguageAccess> createLanguageAccess(ILanguageConfiguration languageGenConf, String rosettaConfig, SpdxLicense license, ClassLoader compilerClassLoader, ClassLoader classpathClassLoader) {
         Map<String, LanguageAccess> result = new HashMap<String, LanguageAccess>();
 
         try {
-            Class<?> loadClass = compilerClassLoder.loadClass(languageGenConf.getSetup());
+            Class<?> loadClass = compilerClassLoader.loadClass(languageGenConf.getSetup());
             if (!RosettaStandaloneSetup.class.isAssignableFrom(loadClass)) {
                 throw new IllegalArgumentException("Language setup class " + languageGenConf.getSetup()
                         + " must implement " + RosettaStandaloneSetup.class.getName());
@@ -51,6 +57,7 @@ public class RuneLanguageAccessFactory {
             if (classpathClassLoader != null) {
                 setup.setClasspathClassLoader(classpathClassLoader);
             }
+            setup.setLicense(license);
             Injector injector = setup.createInjectorAndDoEMFRegistration();
 
             IResourceServiceProvider singletonServiceProvider = injector.getInstance(SingletonGeneratorResourceServiceProvider.class);
@@ -60,7 +67,7 @@ public class RuneLanguageAccessFactory {
                 result.put(extension, languageAccess);
             }
         } catch (Exception e) {
-            throw new IllegalStateException("Failed to load language setup for class '" + rosettaConfig + "'.", e);
+            throw new IllegalStateException("Failed to load language setup for class '" + languageGenConf.getSetup() + "'.", e);
         }
         return result;
     }

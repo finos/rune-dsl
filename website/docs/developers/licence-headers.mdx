@@ -1,0 +1,74 @@
+---
+title: Licence headers
+sidebar_label: Licence headers
+description: "Write the licence a model's LICENSE.spdx declares at the top of the files generated from it."
+slug: /developers/licence-headers
+---
+
+# Licence headers
+
+A model can give the build its `LICENSE.spdx`, and the code generators then write the licence it
+declares at the top of the files they generate. Someone who receives only the generated code, in
+a jar or a package, can see the terms it is under without going back to the model.
+
+## Giving the build the licence file
+
+Point the `rune-maven-plugin` at the model's SPDX tag-value file:
+
+```xml
+<plugin>
+    <groupId>org.finos.rune</groupId>
+    <artifactId>rune-maven-plugin</artifactId>
+    <configuration>
+        <licenseFile>${project.basedir}/../LICENSE.spdx</licenseFile>
+    </configuration>
+</plugin>
+```
+
+Two tags of its first package are used, and both are required:
+
+```
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: Copyright 2021 FINOS and CDM Participants
+```
+
+The build fails if the file cannot be read, lacks either tag, gives `NOASSERTION` or `NONE`, or
+spreads the copyright over several lines. Without `licenseFile`, generated files carry no header,
+as before. The same file is what the Python generator reads with `--license-file`.
+
+The plugin remembers the licence each build used, and when it changes the next build regenerates
+every model, even with `incrementalXtextBuild` on.
+
+## What gets written
+
+Each generated file of a type listed below starts with the two lines, in that type's comment syntax. A
+generated Java class starts:
+
+```java
+/*
+ * Copyright 2021 FINOS and CDM Participants
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package cdm.base.math;
+```
+
+This applies to the Java generator and to any external code generator run by the Rune build, since
+both write their files through the same step. The file type is decided by its extension:
+
+| Comment syntax | Extensions |
+|---|---|
+| `/* … */` | `.java`, `.ts`, `.js`, `.scala`, `.kt`, `.cs`, `.groovy` |
+| `//` | `.go` |
+| `#` | `.py`, `.toml`, `.yml`, `.yaml`, `.properties`, `.sh` |
+| `--` | `.daml` |
+| `<!-- … -->` | `.xml`, `.xsd` |
+
+A byte order mark, a shebang line, an XML declaration or a Python encoding declaration on the first
+or second line stays above the header. In Go the header is followed by an empty line, so Go does not
+read it as the package's documentation.
+
+The build fails if the licence text would end or break the comment: `*/` in a `/* … */` file, also
+`/*` in Scala or Kotlin (whose comments nest) and `\u` in Java (which javac reads inside comments),
+or `--` in an XML file. A file of any other
+type, such as JSON, has no comment syntax and is written without a header: ship the licence beside
+those files instead, for example as a `LICENSE` file in the archive that contains them.
