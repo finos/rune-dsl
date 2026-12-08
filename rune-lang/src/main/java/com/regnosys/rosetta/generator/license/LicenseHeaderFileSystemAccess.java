@@ -23,8 +23,8 @@ import org.eclipse.xtext.generator.IFileSystemAccess2;
 import org.eclipse.xtext.util.RuntimeIOException;
 
 /**
- * Writes through to another file system access, inserting the model's licence header into every
- * text file written. Binary content is written unchanged.
+ * Writes through to another file system access, with the model's licence header added to each text
+ * file {@link LicenseHeaderInserter} knows the comment syntax of. Other files are written unchanged.
  */
 public class LicenseHeaderFileSystemAccess implements IFileSystemAccess2 {
 	private final IFileSystemAccess2 delegate;
@@ -37,12 +37,12 @@ public class LicenseHeaderFileSystemAccess implements IFileSystemAccess2 {
 
 	@Override
 	public void generateFile(String fileName, CharSequence contents) {
-		delegate.generateFile(fileName, inserter.insert(fileName, contents));
+		delegate.generateFile(fileName, inserter.withHeader(fileName, contents));
 	}
 
 	@Override
 	public void generateFile(String fileName, String outputConfigurationName, CharSequence contents) {
-		delegate.generateFile(fileName, outputConfigurationName, inserter.insert(fileName, contents));
+		delegate.generateFile(fileName, outputConfigurationName, inserter.withHeader(fileName, contents));
 	}
 
 	@Override

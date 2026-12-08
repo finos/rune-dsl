@@ -19,10 +19,8 @@ package com.regnosys.rosetta.generator.license;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Optional;
 
 import org.eclipse.xtext.testing.GlobalRegistries;
@@ -30,8 +28,8 @@ import org.eclipse.xtext.testing.GlobalRegistries.GlobalStateMemento;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
+import com.google.inject.Binder;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.regnosys.rosetta.RosettaRuntimeModule;
@@ -61,28 +59,38 @@ class StandaloneSetupLicenseWiringTest {
 	}
 
 	@Test
-	void theLicenceFileReachesTheGeneratorThroughACustomCreateInjector(@TempDir Path tempDir) throws IOException {
-		Path licenseFile = Files.writeString(tempDir.resolve("LICENSE.spdx"),
-				"PackageLicenseDeclared: Apache-2.0\nPackageCopyrightText: Copyright 2021 FINOS\n");
+	void theLicenceReachesTheGeneratorThroughACustomCreateInjector() {
+		SpdxLicense license = new SpdxLicense("Apache-2.0", "Copyright 2021 FINOS");
 
-		Injector injector = new CustomModuleSetup().setLicenseFile(licenseFile).createInjectorAndDoEMFRegistration();
+		Injector injector = new CustomModuleSetup().setLicense(license).createInjectorAndDoEMFRegistration();
 
-		assertEquals(Optional.of(new SpdxLicense("Apache-2.0", "Copyright 2021 FINOS")),
-				injector.getInstance(ModelLicenseHolder.class).get());
+		assertEquals(Optional.of(license), injector.getInstance(ModelLicenseHolder.class).get());
 	}
 
 	@Test
-	void withoutALicenceFileThereIsNoLicence() {
+	void withoutALicenceThereIsNone() {
 		Injector injector = new CustomModuleSetup().createInjectorAndDoEMFRegistration();
 
 		assertFalse(injector.getInstance(ModelLicenseHolder.class).get().isPresent());
 	}
 
 	@Test
-	void anUnusableLicenceFileFailsTheSetup(@TempDir Path tempDir) throws IOException {
-		Path licenseFile = Files.writeString(tempDir.resolve("LICENSE.spdx"), "PackageLicenseDeclared: Apache-2.0\n");
+	void aLicenceThatCannotReachTheGeneratorFailsTheSetup() {
+		RosettaStandaloneSetup setup = new RosettaStandaloneSetup() {
+			@Override
+			public Injector createInjector() {
+				return Guice.createInjector(new RosettaRuntimeModule() {
+					@Override
+					public void configure(Binder binder) {
+						super.configure(binder);
+						binder.bind(ModelLicenseHolder.class).toProvider(ModelLicenseHolder::new);
+					}
+				});
+			}
+		};
 
-		assertThrows(IllegalArgumentException.class,
-				() -> new CustomModuleSetup().setLicenseFile(licenseFile).createInjectorAndDoEMFRegistration());
+		IllegalStateException e = assertThrows(IllegalStateException.class,
+				() -> setup.setLicense(new SpdxLicense("Apache-2.0", "Copyright 2021 FINOS")).createInjectorAndDoEMFRegistration());
+		assertTrue(e.getMessage().contains("ModelLicenseHolder is not bound as a singleton"), e.getMessage());
 	}
 }

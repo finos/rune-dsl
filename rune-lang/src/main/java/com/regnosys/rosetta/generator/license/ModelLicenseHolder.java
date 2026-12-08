@@ -21,8 +21,8 @@ import java.util.Optional;
 import jakarta.inject.Singleton;
 
 /**
- * The licence written as a header into every generated file. Empty unless a licence file was given,
- * see {@link com.regnosys.rosetta.RosettaStandaloneSetup#setLicenseFile}.
+ * The licence the code generator writes as a header. Empty unless one was given, see
+ * {@link com.regnosys.rosetta.RosettaStandaloneSetup#setLicense}.
  */
 @Singleton
 public class ModelLicenseHolder {

@@ -8,14 +8,12 @@ import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.regnosys.rosetta.config.file.RuneConfigurationFileProvider;
 import com.regnosys.rosetta.generator.license.ModelLicenseHolder;
-import com.regnosys.rosetta.generator.license.SpdxLicenseReader;
+import com.regnosys.rosetta.generator.license.SpdxLicense;
 import com.regnosys.rosetta.rosetta.RosettaPackage;
 import com.regnosys.rosetta.rosetta.expression.ExpressionPackage;
 import com.regnosys.rosetta.rosetta.simple.SimplePackage;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EValidator;
-
-import java.nio.file.Path;
 
 /**
  * Initialization support for running Xtext languages without Equinox extension registry.
@@ -24,7 +22,7 @@ public class RosettaStandaloneSetup extends RosettaStandaloneSetupGenerated {
 
     private String configFile;
     private ClassLoader classpathClassLoader;
-    private Path licenseFile;
+    private SpdxLicense license;
 
     public static void doSetup() {
         new RosettaStandaloneSetup().createInjectorAndDoEMFRegistration();
@@ -52,12 +50,13 @@ public class RosettaStandaloneSetup extends RosettaStandaloneSetupGenerated {
     }
 
     /**
-     * Writes the licence this SPDX tag-value file declares (its {@code PackageLicenseDeclared} and
-     * {@code PackageCopyrightText}) as a header into every generated file. Read by
-     * {@link #createInjectorAndDoEMFRegistration()}, which fails if the file does not give both.
+     * Gives the code generator a licence to write as a header into the files it generates (see
+     * {@link com.regnosys.rosetta.generator.license.LicenseHeaderInserter} for which). Applied by
+     * {@link #createInjectorAndDoEMFRegistration()}; {@link #createInjector()} alone ignores it, as it
+     * does {@link #setConfigFile(String)}.
      */
-    public RosettaStandaloneSetup setLicenseFile(Path licenseFile) {
-        this.licenseFile = licenseFile;
+    public RosettaStandaloneSetup setLicense(SpdxLicense license) {
+        this.license = license;
         return this;
     }
 
@@ -116,11 +115,11 @@ public class RosettaStandaloneSetup extends RosettaStandaloneSetupGenerated {
 
     // Set on the singleton after the injector is built, for the reason given on configureRuneConfigurationFileProvider.
     private void configureModelLicense(Injector injector) {
-        if (licenseFile == null) {
+        if (license == null) {
             return;
         }
-        requireSingleton(injector, ModelLicenseHolder.class,
-                "the licence read from " + licenseFile + " would not reach the code generator").set(new SpdxLicenseReader().read(licenseFile));
+        requireSingleton(injector, ModelLicenseHolder.class, "the licence would not reach the code generator")
+                .set(license);
     }
 
     // Settings applied to a non-singleton instance would never reach the one that reads them.

@@ -84,6 +84,53 @@ class SpdxLicenseReaderTest {
 	}
 
 	@Test
+	void aTagLineInsideAnotherTagsTextIsNotRead() throws IOException {
+		Path file = write("PackageComment: <text>Older releases said\n"
+				+ "PackageCopyrightText: Copyright 2018 ISDA\n"
+				+ "</text>\n"
+				+ "PackageLicenseDeclared: Apache-2.0\n"
+				+ "PackageCopyrightText: Copyright 2021 FINOS\n");
+
+		assertEquals("Copyright 2021 FINOS", reader.read(file).copyright());
+	}
+
+	@Test
+	void whitespaceAroundATagIsIgnored() throws IOException {
+		Path file = write("  PackageLicenseDeclared : Apache-2.0\n"
+				+ "PackageCopyrightText:Copyright 2021 FINOS\n");
+
+		assertEquals(new SpdxLicense("Apache-2.0", "Copyright 2021 FINOS"), reader.read(file));
+	}
+
+	@Test
+	void theLicenceAndCopyrightComeFromTheFirstPackage() throws IOException {
+		Path file = write("PackageName: model\n"
+				+ "PackageLicenseDeclared: Apache-2.0\n"
+				+ "PackageName: dependency\n"
+				+ "PackageLicenseDeclared: MIT\n"
+				+ "PackageCopyrightText: Copyright 2020 Someone Else\n");
+
+		IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> reader.read(file));
+		assertTrue(e.getMessage().contains("has no PackageCopyrightText"), e.getMessage());
+	}
+
+	@Test
+	void paddingInsideTextTagsIsTrimmed() throws IOException {
+		Path file = write("PackageLicenseDeclared: Apache-2.0\n"
+				+ "PackageCopyrightText: <text>  Copyright 2021 FINOS  </text>\n");
+
+		assertEquals("Copyright 2021 FINOS", reader.read(file).copyright());
+	}
+
+	@Test
+	void aByteOrderMarkIsIgnored() throws IOException {
+		Path file = write("\uFEFFPackageLicenseDeclared: Apache-2.0\n"
+				+ "PackageCopyrightText: Copyright 2021 FINOS\n");
+
+		assertEquals("Apache-2.0", reader.read(file).identifier());
+	}
+
+	@Test
 	void aMissingFileFails() {
 		assertThrows(UncheckedIOException.class, () -> reader.read(tempDir.resolve("LICENSE.spdx")));
 	}

@@ -32,49 +32,55 @@ import java.util.regex.Pattern;
 public class LicenseHeaderInserter {
 
 	private enum CommentStyle {
-		SLASH_STAR("/*", " * ", " */", "*/"),
-		// Go ignores a //go:build constraint that follows a block comment.
-		DOUBLE_SLASH("//", "// ", "//", null),
-		HASH("#", "# ", "#", null),
-		DOUBLE_DASH("--", "-- ", "--", null),
-		XML("<!--", "  ", "-->", "--");
+		SLASH_STAR("/*", " * ", " */"),
+		DOUBLE_SLASH("//", "// ", "//"),
+		HASH("#", "# ", "#"),
+		DOUBLE_DASH("--", "-- ", "--"),
+		ANGLE_BANG("<!--", "  ", "-->");
 
 		private final String open;
 		private final String linePrefix;
 		private final String close;
-		// Text that would end or invalidate the comment early.
-		private final String forbidden;
 
-		CommentStyle(String open, String linePrefix, String close, String forbidden) {
+		CommentStyle(String open, String linePrefix, String close) {
 			this.open = open;
 			this.linePrefix = linePrefix;
 			this.close = close;
-			this.forbidden = forbidden;
+		}
+	}
+
+	/** A file type's comment style, and the text that would end or invalidate its comment early. */
+	private record Syntax(CommentStyle style, List<String> commentBreakers) {
+		static Syntax of(CommentStyle style, String... commentBreakers) {
+			return new Syntax(style, List.of(commentBreakers));
 		}
 	}
 
 	private static final char BOM = '\uFEFF';
 	// PEP 263: an encoding declaration only counts on the first or second line.
-	private static final Pattern PYTHON_ENCODING = Pattern.compile("^[ \\t\\f]*#.*?coding[:=]");
+	private static final Pattern PYTHON_ENCODING = Pattern.compile("[ \\t\\f]*#.*?coding[:=]");
 
-	private static final Map<String, CommentStyle> STYLE_BY_EXTENSION = Map.ofEntries(
-			Map.entry("java", CommentStyle.SLASH_STAR),
-			Map.entry("ts", CommentStyle.SLASH_STAR),
-			Map.entry("js", CommentStyle.SLASH_STAR),
-			Map.entry("scala", CommentStyle.SLASH_STAR),
-			Map.entry("kt", CommentStyle.SLASH_STAR),
-			Map.entry("cs", CommentStyle.SLASH_STAR),
-			Map.entry("go", CommentStyle.DOUBLE_SLASH),
-			Map.entry("groovy", CommentStyle.SLASH_STAR),
-			Map.entry("py", CommentStyle.HASH),
-			Map.entry("toml", CommentStyle.HASH),
-			Map.entry("yml", CommentStyle.HASH),
-			Map.entry("yaml", CommentStyle.HASH),
-			Map.entry("properties", CommentStyle.HASH),
-			Map.entry("sh", CommentStyle.HASH),
-			Map.entry("daml", CommentStyle.DOUBLE_DASH),
-			Map.entry("xml", CommentStyle.XML),
-			Map.entry("xsd", CommentStyle.XML));
+	private static final Map<String, Syntax> SYNTAX_BY_EXTENSION = Map.ofEntries(
+			// javac reads unicode escapes inside comments.
+			Map.entry("java", Syntax.of(CommentStyle.SLASH_STAR, "*/", "\\u")),
+			Map.entry("ts", Syntax.of(CommentStyle.SLASH_STAR, "*/")),
+			Map.entry("js", Syntax.of(CommentStyle.SLASH_STAR, "*/")),
+			// Scala and Kotlin block comments nest.
+			Map.entry("scala", Syntax.of(CommentStyle.SLASH_STAR, "*/", "/*")),
+			Map.entry("kt", Syntax.of(CommentStyle.SLASH_STAR, "*/", "/*")),
+			Map.entry("cs", Syntax.of(CommentStyle.SLASH_STAR, "*/")),
+			// Go ignores a //go:build constraint that follows a block comment.
+			Map.entry("go", Syntax.of(CommentStyle.DOUBLE_SLASH)),
+			Map.entry("groovy", Syntax.of(CommentStyle.SLASH_STAR, "*/")),
+			Map.entry("py", Syntax.of(CommentStyle.HASH)),
+			Map.entry("toml", Syntax.of(CommentStyle.HASH)),
+			Map.entry("yml", Syntax.of(CommentStyle.HASH)),
+			Map.entry("yaml", Syntax.of(CommentStyle.HASH)),
+			Map.entry("properties", Syntax.of(CommentStyle.HASH)),
+			Map.entry("sh", Syntax.of(CommentStyle.HASH)),
+			Map.entry("daml", Syntax.of(CommentStyle.DOUBLE_DASH)),
+			Map.entry("xml", Syntax.of(CommentStyle.ANGLE_BANG, "--")),
+			Map.entry("xsd", Syntax.of(CommentStyle.ANGLE_BANG, "--")));
 
 	private final List<String> lines;
 
@@ -84,39 +90,43 @@ public class LicenseHeaderInserter {
 	}
 
 	/**
-	 * Returns {@code contents} with the header inserted, or unchanged when the file's format has no comments.
+	 * Returns {@code contents} with the header inserted, or unchanged when the file's type is not one
+	 * this class knows the comment syntax of.
 	 *
 	 * @throws IllegalArgumentException when the licence text would end the file's comment early
 	 */
-	public CharSequence insert(String fileName, CharSequence contents) {
-		CommentStyle style = styleOf(fileName);
-		if (style == null) {
+	public CharSequence withHeader(String fileName, CharSequence contents) {
+		Syntax syntax = SYNTAX_BY_EXTENSION.get(Files.getFileExtension(fileName).toLowerCase(Locale.ROOT));
+		if (syntax == null) {
 			return contents;
 		}
-		if (style.forbidden != null) {
-			lines.stream().filter(line -> line.contains(style.forbidden)).findFirst().ifPresent(line -> {
-				throw new IllegalArgumentException("The licence text \"" + line + "\" contains \"" + style.forbidden
+		for (String breaker : syntax.commentBreakers()) {
+			lines.stream().filter(line -> line.contains(breaker)).findFirst().ifPresent(line -> {
+				throw new IllegalArgumentException("The licence text \"" + line + "\" contains \"" + breaker
 						+ "\", which would break the comment header of " + fileName + ".");
 			});
 		}
+		CommentStyle style = syntax.style();
 		String text = contents.toString();
 		String newline = text.contains("\r\n") ? "\r\n" : "\n";
 		// A byte order mark, shebang, XML declaration or Python encoding declaration has to stay first.
-		int insertAt = !text.isEmpty() && text.charAt(0) == BOM ? 1 : 0;
-		if (text.startsWith("<?xml", insertAt)) {
-			int declarationEnd = text.indexOf("?>", insertAt);
-			insertAt = declarationEnd < 0 ? lineEndAfter(text, insertAt) : skipNewline(text, declarationEnd + 2);
-		} else {
-			if (text.startsWith("#!", insertAt)) {
-				insertAt = lineEndAfter(text, insertAt);
-			}
-			if (style == CommentStyle.HASH && PYTHON_ENCODING.matcher(text.substring(insertAt)).lookingAt()) {
-				insertAt = lineEndAfter(text, insertAt);
-			}
+		int firstLine = !text.isEmpty() && text.charAt(0) == BOM ? 1 : 0;
+		int secondLine = lineEndAfter(text, firstLine);
+		int insertAt = firstLine;
+		if (text.startsWith("<?xml", firstLine)) {
+			int declarationEnd = text.indexOf("?>", firstLine);
+			insertAt = declarationEnd < 0 ? secondLine : skipNewline(text, declarationEnd + 2);
+		} else if (style == CommentStyle.HASH && isPythonEncoding(text, secondLine)) {
+			insertAt = lineEndAfter(text, secondLine);
+		} else if (text.startsWith("#!", firstLine) || style == CommentStyle.HASH && isPythonEncoding(text, firstLine)) {
+			insertAt = secondLine;
 		}
-		String separator = insertAt > 0 && text.charAt(insertAt - 1) != '\n' && text.charAt(insertAt - 1) != BOM
-				? newline : "";
+		String separator = insertAt > firstLine && text.charAt(insertAt - 1) != '\n' ? newline : "";
 		return text.substring(0, insertAt) + separator + header(style, newline) + text.substring(insertAt);
+	}
+
+	private static boolean isPythonEncoding(String text, int lineStart) {
+		return PYTHON_ENCODING.matcher(text).region(lineStart, lineEndAfter(text, lineStart)).lookingAt();
 	}
 
 	private static int lineEndAfter(String text, int from) {
@@ -134,10 +144,11 @@ public class LicenseHeaderInserter {
 	private String header(CommentStyle style, String newline) {
 		StringBuilder header = new StringBuilder(style.open).append(newline);
 		lines.forEach(line -> header.append(style.linePrefix).append(line).append(newline));
-		return header.append(style.close).append(newline).toString();
-	}
-
-	private static CommentStyle styleOf(String fileName) {
-		return STYLE_BY_EXTENSION.get(Files.getFileExtension(fileName).toLowerCase(Locale.ROOT));
+		header.append(style.close).append(newline);
+		// Go reads a comment directly above the package clause as the package's documentation.
+		if (style == CommentStyle.DOUBLE_SLASH) {
+			header.append(newline);
+		}
+		return header.toString();
 	}
 }

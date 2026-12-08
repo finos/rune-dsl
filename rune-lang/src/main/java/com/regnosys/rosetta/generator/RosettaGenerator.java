@@ -291,7 +291,7 @@ public class RosettaGenerator implements IGenerator2 {
 		return configuration.get().getGenerators().getNamespaceFilter().test(model.getName()) || model.isOverridden();
 	}
 
-	// Every generated file, ours or an external generator's, is written through the returned access.
+	// The given access unchanged without a licence, otherwise one that adds the licence header to what it writes.
 	private IFileSystemAccess2 withLicenseHeader(IFileSystemAccess2 fsa) {
 		return modelLicense.get()
 				.<IFileSystemAccess2>map(license -> new LicenseHeaderFileSystemAccess(fsa, new LicenseHeaderInserter(license)))
