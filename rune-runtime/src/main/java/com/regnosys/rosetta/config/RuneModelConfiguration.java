@@ -15,29 +15,21 @@ public class RuneModelConfiguration {
 	private final String name;
 	private final List<ExperimentalFeature> enableExperimentalFeatures;
 	private final SerializationFormat defaultSerialisationFormat;
-	private final RuneLicenseConfiguration license;
 
 	public RuneModelConfiguration(String name, List<ExperimentalFeature> enableExperimentalFeatures) {
 		this(name, enableExperimentalFeatures, null);
-	}
-
-	public RuneModelConfiguration(String name, List<ExperimentalFeature> enableExperimentalFeatures,
-			SerializationFormat defaultSerialisationFormat) {
-		this(name, enableExperimentalFeatures, defaultSerialisationFormat, null);
 	}
 
 	@JsonCreator
 	public RuneModelConfiguration(
 			@JsonProperty("name") String name,
 			@JsonProperty("enableExperimentalFeatures") List<ExperimentalFeature> enableExperimentalFeatures,
-			@JsonProperty("defaultSerialisationFormat") SerializationFormat defaultSerialisationFormat,
-			@JsonProperty("license") RuneLicenseConfiguration license) {
+			@JsonProperty("defaultSerialisationFormat") SerializationFormat defaultSerialisationFormat) {
 		Objects.requireNonNull(name);
 		this.name = name;
 		this.enableExperimentalFeatures = enableExperimentalFeatures == null ? Collections.emptyList() : enableExperimentalFeatures;
 		Validate.noNullElements(this.enableExperimentalFeatures);
 		this.defaultSerialisationFormat = defaultSerialisationFormat;
-		this.license = license;
 	}
 
 	public String getName() {
@@ -50,10 +42,5 @@ public class RuneModelConfiguration {
 
 	public SerializationFormat getDefaultSerialisationFormat() {
 		return defaultSerialisationFormat;
-	}
-
-	/** The licence written into generated files, or {@code null} to write none. */
-	public RuneLicenseConfiguration getLicense() {
-		return license;
 	}
 }

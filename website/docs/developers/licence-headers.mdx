@@ -1,33 +1,40 @@
 ---
 title: Licence headers
 sidebar_label: Licence headers
-description: "Write the model's copyright and licence at the top of every file generated from it."
+description: "Write the licence a model's LICENSE.spdx declares at the top of every file generated from it."
 slug: /developers/licence-headers
 ---
 
 # Licence headers
 
-A model can name the licence it is published under, and the code generators then write that
-licence at the top of every file they generate from it. Someone who receives only the generated
-code, in a jar or a package, can see the terms it is under without going back to the model.
+A model can give the build its `LICENSE.spdx`, and the code generators then write the licence it
+declares at the top of every file they generate. Someone who receives only the generated code, in
+a jar or a package, can see the terms it is under without going back to the model.
 
-## Declaring the licence
+## Giving the build the licence file
 
-The licence goes in the `model` section of the `rune-config.yml`:
+Point the `rune-maven-plugin` at the model's SPDX tag-value file:
 
-```yaml
-model:
-  name: Common Domain Model
-  license:
-    identifier: Apache-2.0
-    copyright: Copyright 2021 FINOS and CDM Participants
+```xml
+<plugin>
+    <groupId>org.finos.rune</groupId>
+    <artifactId>rune-maven-plugin</artifactId>
+    <configuration>
+        <licenseFile>${project.basedir}/../LICENSE.spdx</licenseFile>
+    </configuration>
+</plugin>
 ```
 
-- `identifier` is the licence's [SPDX identifier](https://spdx.org/licenses/).
-- `copyright` is the copyright notice, written as given.
+Two of its tags are used, and both are required:
 
-Both are required, and each must be one line. Without a `license` section, generated files carry no
-header, as before.
+```
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: Copyright 2021 FINOS and CDM Participants
+```
+
+The build fails if the file cannot be read, lacks either tag, gives `NOASSERTION` or `NONE`, or
+spreads the copyright over several lines. Without `licenseFile`, generated files carry no header,
+as before. The same file is what the Python generator reads with `--license-file`.
 
 ## What gets written
 

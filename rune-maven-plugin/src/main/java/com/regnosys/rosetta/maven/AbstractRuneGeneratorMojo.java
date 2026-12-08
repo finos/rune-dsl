@@ -86,6 +86,14 @@ public abstract class AbstractRuneGeneratorMojo extends AbstractXtextGeneratorMo
     @Parameter
     private String rosettaConfig;
 
+    /**
+     * An SPDX tag-value file, such as the model's {@code LICENSE.spdx}. Its {@code PackageCopyrightText}
+     * and {@code PackageLicenseDeclared} are written as a header into every generated file. The build
+     * fails if the file does not give both. Without it, generated files carry no licence header.
+     */
+    @Parameter
+    private File licenseFile;
+
     @Parameter(defaultValue = "${project.compileSourceRoots}", required = true)
     private List<String> javaSourceRoots;
 
@@ -297,7 +305,8 @@ public abstract class AbstractRuneGeneratorMojo extends AbstractXtextGeneratorMo
 
         String resolvedConfig = resolveConfig();
         Map<String, LanguageAccess> languages = new RuneLanguageAccessFactory()
-                .createLanguageAccess(language, resolvedConfig, this.getClass().getClassLoader(), createClasspathClassLoader());
+                .createLanguageAccess(language, resolvedConfig, licenseFile == null ? null : licenseFile.toPath(),
+                        this.getClass().getClassLoader(), createClasspathClassLoader());
         Injector injector = Guice.createInjector(createModule());
         RuneStandaloneBuilder builder = injector.getInstance(RuneStandaloneBuilder.class);
         builder.setBaseDir(getProject().getBasedir().getAbsolutePath());

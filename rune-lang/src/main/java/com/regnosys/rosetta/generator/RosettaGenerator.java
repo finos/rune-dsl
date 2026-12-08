@@ -23,7 +23,7 @@ import com.regnosys.rosetta.generator.java.reports.RuleGenerator;
 import com.regnosys.rosetta.generator.resourcefsa.ResourceAwareFSAFactory;
 import com.regnosys.rosetta.generator.license.LicenseHeaderFileSystemAccess;
 import com.regnosys.rosetta.generator.license.LicenseHeaderInserter;
-import com.regnosys.rosetta.config.RuneLicenseConfiguration;
+import com.regnosys.rosetta.generator.license.ModelLicenseHolder;
 import com.regnosys.rosetta.rosetta.RosettaModel;
 import com.rosetta.util.DemandableLock;
 import jakarta.inject.Inject;
@@ -87,6 +87,8 @@ public class RosettaGenerator implements IGenerator2 {
 
 	@Inject
 	private RuneConfigurationHolder configuration;
+	@Inject
+	private ModelLicenseHolder modelLicense;
 
 	// For files that are ignored during code generation
 	private final Set<String> ignoredFiles = Set.of(
@@ -291,8 +293,9 @@ public class RosettaGenerator implements IGenerator2 {
 
 	// Every generated file, ours or an external generator's, is written through the returned access.
 	private IFileSystemAccess2 withLicenseHeader(IFileSystemAccess2 fsa) {
-		RuneLicenseConfiguration license = configuration.get().getModel().getLicense();
-		return license == null ? fsa : new LicenseHeaderFileSystemAccess(fsa, new LicenseHeaderInserter(license));
+		return modelLicense.get()
+				.<IFileSystemAccess2>map(license -> new LicenseHeaderFileSystemAccess(fsa, new LicenseHeaderInserter(license)))
+				.orElse(fsa);
 	}
 
 	private boolean isIgnoredFile(Resource resource) {

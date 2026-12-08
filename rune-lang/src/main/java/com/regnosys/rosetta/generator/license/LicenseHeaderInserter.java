@@ -21,8 +21,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
-import com.regnosys.rosetta.config.RuneLicenseConfiguration;
-
 /**
  * Puts a model's copyright and SPDX licence identifier at the top of a generated file, in the
  * comment syntax its extension calls for. A file whose format has no comments, such as JSON, is
@@ -68,7 +66,7 @@ public class LicenseHeaderInserter {
 
 	private final List<String> lines;
 
-	public LicenseHeaderInserter(RuneLicenseConfiguration license) {
+	public LicenseHeaderInserter(SpdxLicense license) {
 		Objects.requireNonNull(license);
 		this.lines = List.of(license.getCopyright(), "SPDX-License-Identifier: " + license.getIdentifier());
 	}
