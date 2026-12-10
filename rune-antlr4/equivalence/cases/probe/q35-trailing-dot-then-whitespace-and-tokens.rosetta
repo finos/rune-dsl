@@ -1,0 +1,16 @@
+namespace test.cases
+
+func F:
+    inputs:
+        a int (1..1)
+        b int (1..1)
+        c int (1..1)
+        x Foo (1..1)
+    output:
+        r int (1..1)
+    set r: 1.   
+
+func G:
+    output:
+        s int (1..1)
+    set s: 2

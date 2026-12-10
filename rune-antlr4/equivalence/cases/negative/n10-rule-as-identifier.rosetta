@@ -1,0 +1,5 @@
+namespace test.cases
+
+reporting rule R from Foo:
+    extract bar
+    as "1 R"
