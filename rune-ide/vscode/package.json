@@ -125,15 +125,15 @@
     ]
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "@types/vscode": "^1.73.1",
-    "shx": "^0.3.4",
-    "typescript": "^6.0.0",
+    "shx": "^0.4.0",
+    "typescript": "^7.0.0",
     "vscode-test": "^1.6.1"
   },
   "dependencies": {
-    "@vscode/vsce": "^3.9.0",
-    "vscode-languageclient": "^10.0.0-next.21"
+    "@vscode/vsce": "^4.0.0",
+    "vscode-languageclient": "^11.0.0"
   },
   "scripts": {
     "copy-lsp": "shx cp -r ../target/languageserver src/rosetta",

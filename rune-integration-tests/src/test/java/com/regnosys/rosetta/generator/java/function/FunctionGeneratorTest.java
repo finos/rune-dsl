@@ -1080,6 +1080,33 @@ public class FunctionGeneratorTest {
     }
 
     @Test
+    void outputNamedOCompiles() {
+        var code = generatorTestHelper.generateCode("""
+                type Foo:
+                	attr string (0..1)
+
+                func SingleOutputNamedO:
+                	inputs: attr string (1..1)
+                	output: o Foo (1..1)
+                	set o -> attr: attr
+
+                func MultiOutputNamedO:
+                	inputs: i Foo (0..*)
+                	output: o Foo (0..*)
+                	add o: i
+                """);
+        var classes = generatorTestHelper.compileToClasses(code);
+
+        var foo = generatorTestHelper.createInstanceUsingBuilder(classes, "Foo", Map.of("attr", "value"));
+
+        var single = functionGeneratorHelper.createFunc(classes, "SingleOutputNamedO");
+        assertEquals(foo, functionGeneratorHelper.invokeFunc(single, RosettaModelObject.class, "value"));
+
+        var multi = functionGeneratorHelper.createFunc(classes, "MultiOutputNamedO");
+        assertEquals(List.of(foo), functionGeneratorHelper.invokeFunc(multi, List.class, List.of(foo)));
+    }
+
+    @Test
     void canEscapeIdentifiers() {
         var code = generatorTestHelper.generateCode("""
                 func Foo:
@@ -5566,49 +5593,49 @@ public class FunctionGeneratorTest {
 				@RosettaDataRule("FooBar")
 				@ImplementedBy(FooBar.Default.class)
 				public interface FooBar extends Validator<Foo> {
-				\t
-					String NAME = "FooBar";
-					String DEFINITION = "if test = True then FuncFoo( attr, \\"x\\" ) else FuncFoo( attr, \\"y\\" )";
-				\t
-					class Default implements FooBar {
-				\t
-						@Inject protected FuncFoo funcFoo;
-				\t\t
-						@Override
-						public List<ValidationResult<?>> getValidationResults(RosettaPath path, Foo foo) {
-							ComparisonResult result = executeDataRule(foo);
-							if (result.getOrDefault(true)) {
-								return Arrays.asList(ValidationResult.success(NAME, ValidationResult.ValidationType.DATA_RULE, "Foo", path, DEFINITION));
-							}
-				\t\t\t
-							String failureMessage = result.getError();
-							if (failureMessage == null || failureMessage.contains("Null") || failureMessage == "") {
-								failureMessage = "Condition has failed.";
-							}
-							return Arrays.asList(ValidationResult.failure(NAME, ValidationResult.ValidationType.DATA_RULE, "Foo", path, DEFINITION, failureMessage));
-						}
-				\t\t
-						private ComparisonResult executeDataRule(Foo foo) {
-							try {
-								if (areEqual(MapperS.of(foo).<Boolean>map("getTest", _foo -> _foo.getTest()), MapperS.of(true), CardinalityOperator.All).getOrDefault(false)) {
-									return ComparisonResult.ofNullSafe(MapperS.of(funcFoo.evaluate(MapperS.of(foo).<String>map("getAttr", _foo -> _foo.getAttr()).get(), "x")));
-								}
-								return ComparisonResult.ofNullSafe(MapperS.of(funcFoo.evaluate(MapperS.of(foo).<String>map("getAttr", _foo -> _foo.getAttr()).get(), "y")));
-							}
-							catch (Exception ex) {
-								return ComparisonResult.failure(ex.getMessage());
-							}
-						}
-					}
-				\t
-					@SuppressWarnings("unused")
-					class NoOp implements FooBar {
-				\t
-						@Override
-						public List<ValidationResult<?>> getValidationResults(RosettaPath path, Foo foo) {
-							return Collections.emptyList();
-						}
-					}
+
+				    String NAME = "FooBar";
+				    String DEFINITION = "if test = True then FuncFoo( attr, \\"x\\" ) else FuncFoo( attr, \\"y\\" )";
+
+				    class Default implements FooBar {
+
+				        @Inject protected FuncFoo funcFoo;
+
+				        @Override
+				        public List<ValidationResult<?>> getValidationResults(RosettaPath path, Foo foo) {
+				            ComparisonResult result = executeDataRule(foo);
+				            if (result.getOrDefault(true)) {
+				                return Arrays.asList(ValidationResult.success(NAME, ValidationResult.ValidationType.DATA_RULE, "Foo", path, DEFINITION));
+				            }
+
+				            String failureMessage = result.getError();
+				            if (failureMessage == null || failureMessage.contains("Null") || failureMessage == "") {
+				                failureMessage = "Condition has failed.";
+				            }
+				            return Arrays.asList(ValidationResult.failure(NAME, ValidationResult.ValidationType.DATA_RULE, "Foo", path, DEFINITION, failureMessage));
+				        }
+
+				        private ComparisonResult executeDataRule(Foo foo) {
+				            try {
+				                if (areEqual(MapperS.of(foo).<Boolean>map("getTest", _foo -> _foo.getTest()), MapperS.of(true), CardinalityOperator.All).getOrDefault(false)) {
+				                    return ComparisonResult.ofNullSafe(MapperS.of(funcFoo.evaluate(MapperS.of(foo).<String>map("getAttr", _foo -> _foo.getAttr()).get(), "x")));
+				                }
+				                return ComparisonResult.ofNullSafe(MapperS.of(funcFoo.evaluate(MapperS.of(foo).<String>map("getAttr", _foo -> _foo.getAttr()).get(), "y")));
+				            }
+				            catch (Exception ex) {
+				                return ComparisonResult.failure(ex.getMessage());
+				            }
+				        }
+				    }
+
+				    @SuppressWarnings("unused")
+				    class NoOp implements FooBar {
+
+				        @Override
+				        public List<ValidationResult<?>> getValidationResults(RosettaPath path, Foo foo) {
+				            return Collections.emptyList();
+				        }
+				    }
 				}
 				""",
                 f
