@@ -106,7 +106,7 @@
       ]
     },
     {
-      "description": "Bump every Xtext artifact in one PR: the version lives in rune-bom and, for the xtext-maven-plugin build plugin, in the root pom, and the two must not drift apart.",
+      "description": "Bump every Xtext artifact in one PR: the version lives in both rune-bom and the root pom, and the two must not drift apart.",
       "groupName": "xtext",
       "groupSlug": "xtext",
       "matchPackageNames": [
