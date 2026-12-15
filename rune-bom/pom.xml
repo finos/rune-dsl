@@ -2,8 +2,14 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Deliberately has no parent: importing this BOM must only bring in the pins below,
-         not the whole dependencyManagement of org.finos.rune.parent. -->
+    <!-- The parent is org.finos:finos, not org.finos.rune.parent: it brings the release profile (sources, GPG signing,
+         Central publishing) and has no dependencyManagement, whereas org.finos.rune.parent would hand its whole
+         dependencyManagement to everything that imports this BOM. -->
+    <parent>
+        <groupId>org.finos</groupId>
+        <artifactId>finos</artifactId>
+        <version>9</version>
+    </parent>
     <groupId>org.finos.rune</groupId>
     <artifactId>rune-bom</artifactId>
     <version>0.0.0.9.x.x-SNAPSHOT</version>
@@ -11,6 +17,42 @@
 
     <name>Rune BOM</name>
     <description>Shared dependency versions for Rune DSL and everything built on it</description>
+    <url>https://github.com/finos/rune-dsl</url>
+    <organization>
+        <name>REGnosys</name>
+        <url>https://regnosys.com/</url>
+    </organization>
+    <scm>
+        <url>https://github.com/finos/rune-dsl</url>
+        <connection>scm:git:https://github.com/finos/rune-dsl.git</connection>
+        <developerConnection>scm:git:ssh://github.com/finos/rune-dsl.git</developerConnection>
+        <tag>HEAD</tag>
+    </scm>
+    <issueManagement>
+        <url>https://github.com/finos/rune-dsl/issues</url>
+        <system>GitHub Issues</system>
+    </issueManagement>
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>http://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+    <developers>
+        <developer>
+            <id>SimonCockx</id>
+            <name>Simon Cockx</name>
+            <email>infra@regnosys.com</email>
+            <url>http://github.com/SimonCockx</url>
+            <organization>REGnosys</organization>
+            <organizationUrl>https://regnosys.com</organizationUrl>
+            <timezone>Europe/Brussels</timezone>
+            <roles>
+                <role>Developer</role>
+            </roles>
+        </developer>
+    </developers>
 
     <properties>
         <jackson.version>2.23.1</jackson.version>
