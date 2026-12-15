@@ -33,3 +33,4 @@ __pycache__/
 website/.docusaurus
 website/build
 website/node_modules
+.flattened-pom.xml
