@@ -109,6 +109,10 @@ const sidebars: SidebarsConfig = {
           type: 'doc',
           id: 'developers/generated-namespaces',
         },
+        {
+          type: 'doc',
+          id: 'developers/licence-headers',
+        },
       ],
     },
     {

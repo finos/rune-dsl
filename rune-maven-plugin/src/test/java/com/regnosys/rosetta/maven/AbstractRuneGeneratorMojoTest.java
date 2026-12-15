@@ -19,6 +19,8 @@ package com.regnosys.rosetta.maven;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DefaultArtifact;
 import org.apache.maven.artifact.handler.DefaultArtifactHandler;
+import org.apache.maven.plugin.MojoExecutionException;
+import com.regnosys.rosetta.generator.license.SpdxLicense;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,7 +31,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AbstractRuneGeneratorMojoTest {
@@ -214,5 +218,39 @@ class AbstractRuneGeneratorMojoTest {
         File resources = new File(basedir, "src/main/resources");
         Files.createDirectories(resources.toPath());
         return resources;
+    }
+
+    @Test
+    void readLicense_readsTheGivenFile(@TempDir File dir) throws Exception {
+        File licenseFile = new File(dir, "LICENSE.spdx");
+        Files.writeString(licenseFile.toPath(), "PackageLicenseDeclared: Apache-2.0\nPackageCopyrightText: Copyright 2021 FINOS\n");
+
+        assertEquals(new SpdxLicense("Apache-2.0", "Copyright 2021 FINOS"), AbstractRuneGeneratorMojo.readLicense(licenseFile));
+    }
+
+    @Test
+    void readLicense_namesTheFileWhenItIsUnusable(@TempDir File dir) throws Exception {
+        File licenseFile = new File(dir, "LICENSE.spdx");
+        Files.writeString(licenseFile.toPath(), "PackageLicenseDeclared: Apache-2.0\n");
+
+        MojoExecutionException e = assertThrows(MojoExecutionException.class, () -> AbstractRuneGeneratorMojo.readLicense(licenseFile));
+        assertTrue(e.getMessage().startsWith("Cannot use the licence file " + licenseFile), e.getMessage());
+    }
+
+    @Test
+    void readLicense_isNullWithoutAFile() throws Exception {
+        assertNull(AbstractRuneGeneratorMojo.readLicense(null));
+    }
+
+    @Test
+    void isLicenseChangedSinceLastBuild_tracksTheRecordedLicence(@TempDir File tempDir) throws Exception {
+        SpdxLicense apache = new SpdxLicense("Apache-2.0", "Copyright 2021 FINOS");
+
+        assertFalse(AbstractRuneGeneratorMojo.isLicenseChangedSinceLastBuild(tempDir, null));
+        assertTrue(AbstractRuneGeneratorMojo.isLicenseChangedSinceLastBuild(tempDir, apache));
+        AbstractRuneGeneratorMojo.recordLicense(tempDir, apache);
+        assertFalse(AbstractRuneGeneratorMojo.isLicenseChangedSinceLastBuild(tempDir, apache));
+        assertTrue(AbstractRuneGeneratorMojo.isLicenseChangedSinceLastBuild(tempDir, new SpdxLicense("Apache-2.0", "Copyright 2022 FINOS")));
+        assertTrue(AbstractRuneGeneratorMojo.isLicenseChangedSinceLastBuild(tempDir, null));
     }
 }
