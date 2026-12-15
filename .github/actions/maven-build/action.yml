@@ -16,7 +16,7 @@ inputs:
     required: false
     default: '.'
   set-version:
-    description: If provided, runs 'mvn versions:set -DgenerateBackupPoms=false -DprocessAllModules -DnewVersion=<value>' before the build.
+    description: If provided, runs 'mvn versions:set -DgenerateBackupPoms=false -DnewVersion=<value>' before the build.
     required: false
     default: ''
 
@@ -52,7 +52,7 @@ runs:
       if: ${{ inputs.set-version != '' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: mvn -B versions:set -DgenerateBackupPoms=false -DprocessAllModules -DnewVersion=${{ inputs.set-version }}
+      run: mvn -B versions:set -DgenerateBackupPoms=false -DnewVersion=${{ inputs.set-version }}
     - name: Build with Maven
       shell: bash
       working-directory: ${{ inputs.working-directory }}
