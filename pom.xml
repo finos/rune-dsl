@@ -107,7 +107,6 @@
         <slf4j.version>2.0.20</slf4j.version>
         <logback.version>1.6.8</logback.version>
         <InMemoryJavaCompiler.version>1.3.0</InMemoryJavaCompiler.version>
-        <jackson.version>2.23.1</jackson.version>
         <guice.version>6.0.0</guice.version>
         <!-- Used by Xtext, whose xtext-dev-bom manages 33.4.0-jre - bumped to 33.7.2-jre for CVE-2026-102554 -->
         <guava.version>33.8.0-jre</guava.version>
@@ -139,6 +138,7 @@
     </properties>
 
     <modules>
+        <module>rune-bom</module>
         <module>rune-xcore-plugin-dependencies</module>
         <module>rune-runtime</module>
         <module>rune-generator-api</module>
@@ -370,19 +370,11 @@
                 <version>${slf4j.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.datatype</groupId>
-                <artifactId>jackson-datatype-jdk8</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.dataformat</groupId>
-                <artifactId>jackson-dataformat-yaml</artifactId>
-                <version>${jackson.version}</version>
+                <groupId>org.finos.rune</groupId>
+                <artifactId>rune-bom</artifactId>
+                <version>${project.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
 
             <dependency>
