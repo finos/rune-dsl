@@ -72,6 +72,42 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Rune DSL's own modules, so that importing this BOM keeps them all on one version -->
+            <dependency>
+                <groupId>org.finos.rune</groupId>
+                <artifactId>rune-runtime</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.finos.rune</groupId>
+                <artifactId>rune-generator-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.finos.rune</groupId>
+                <artifactId>rune-lang</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.finos.rune</groupId>
+                <artifactId>rune-ide</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.finos.rune</groupId>
+                <artifactId>rune-testing</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.finos.rune</groupId>
+                <artifactId>rune-tools</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.finos.rune</groupId>
+                <artifactId>rune-maven-plugin</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.junit</groupId>
                 <artifactId>junit-bom</artifactId>
