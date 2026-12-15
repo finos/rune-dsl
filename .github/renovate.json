@@ -106,6 +106,14 @@
       ]
     },
     {
+      "description": "Bump every Xtext artifact in one PR: the version lives in rune-bom and, for the xtext-maven-plugin build plugin, in the root pom, and the two must not drift apart.",
+      "groupName": "xtext",
+      "groupSlug": "xtext",
+      "matchPackageNames": [
+        "/^org\\.eclipse\\.xtext[.:]/"
+      ]
+    },
+    {
       "description": "The build requires Java 21 exactly, so the JDK used in CI stays on major version 21.",
       "matchPackageNames": [
         "java-jdk"
