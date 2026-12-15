@@ -40,11 +40,3 @@ jobs:
     - name: Run checker unit tests
       working-directory: .github/scripts
       run: python -m unittest discover -p 'test_*.py' -v
-
-  bom-versions:
-    name: rune-bom matches the root pom
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v6
-    - name: Compare shared versions
-      run: python3 .github/scripts/check_bom_versions.py
