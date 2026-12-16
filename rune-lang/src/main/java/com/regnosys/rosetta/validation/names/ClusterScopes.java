@@ -1,5 +1,6 @@
 package com.regnosys.rosetta.validation.names;
 
+import com.google.common.collect.FluentIterable;
 import com.regnosys.rosetta.rosetta.RosettaNamed;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -7,6 +8,7 @@ import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.xtext.EcoreUtil2;
 import org.eclipse.xtext.naming.QualifiedName;
 import org.eclipse.xtext.resource.IEObjectDescription;
 import org.eclipse.xtext.resource.IResourceDescriptions;
@@ -108,7 +110,14 @@ public class ClusterScopes {
 
             @Override
             public Iterable<IEObjectDescription> getExportedObjects(EClass type, QualifiedName name, boolean ignoreCase) {
-                return super.getExportedObjects(type, QualifiedName.create(name.getLastSegment()), ignoreCase);
+                String simpleName = name.getLastSegment();
+                if (ignoreCase) {
+                    // Xtext's local context only supports case-sensitive lookups.
+                    return FluentIterable.from(getObjectsToValidate())
+                            .filter(d -> simpleName.equalsIgnoreCase(d.getName().getLastSegment())
+                                    && EcoreUtil2.isAssignableFrom(type, d.getEClass()));
+                }
+                return super.getExportedObjects(type, QualifiedName.create(simpleName), false);
             }
         }
     }

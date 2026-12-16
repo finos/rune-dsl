@@ -3,15 +3,21 @@ package com.regnosys.rosetta.validation.names;
 import com.regnosys.rosetta.rosetta.RosettaNamed;
 import com.regnosys.rosetta.rosetta.RosettaPackage;
 import com.regnosys.rosetta.rosetta.RosettaSymbol;
+import com.regnosys.rosetta.rosetta.RosettaTypeWithConditions;
 import com.regnosys.rosetta.rosetta.simple.*;
+import com.regnosys.rosetta.validation.RosettaIssueCodes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.xtext.EcoreUtil2;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Configure which unique name checks to run.
@@ -20,7 +26,7 @@ import java.util.Map;
 public class RosettaUniqueNamesConfig {
     private final ClusterScopes scopes;
     private final Map<EClass, DuplicationCluster> duplicationClusters = new HashMap<>();
-    
+
     @Inject
     public RosettaUniqueNamesConfig(ClusterScopes scopes) {
         this.scopes = scopes;
@@ -67,19 +73,55 @@ public class RosettaUniqueNamesConfig {
         
         // Check function symbols have a unique name
         addLocalCheck(RosettaPackage.eINSTANCE.getRosettaSymbol(), RosettaSymbol.class, this::getFunctionContainer, this::getFunctionSymbols, true);
+
+        // Check conditions in a type or function have a unique name. Each condition of a type
+        // generates its own class, named after the type and the condition, so a duplicate within a
+        // type silently drops one of them, and the check has to be case-insensitive. Conditions are
+        // also inherited: a type runs the conditions of its super types too, and an equally named
+        // condition in a sub type does not override the inherited one - both are evaluated. So,
+        // just like attributes, a condition name must be unique across the type hierarchy.
+        // This is a warning rather than an error, because existing models have duplicate names.
+        addLocalCheck(SimplePackage.eINSTANCE.getCondition(), Condition.class, this::getConditionContainer, this::getConditionSiblings, false,
+                DuplicationCluster.Severity.WARNING, RosettaIssueCodes.DUPLICATE_CONDITION_NAME);
     }
-    
+
     private Data getDirectDataContainer(Attribute attr) {
         return containerOfType(attr, Data.class);
     }
-    
+
     private Function getFunctionContainer(RosettaSymbol symbol) {
         return EcoreUtil2.getContainerOfType(symbol, Function.class);
     }
     private Iterable<RosettaSymbol> getFunctionSymbols(Function function) {
         return EcoreUtil2.getAllContentsOfType(function, RosettaSymbol.class);
     }
-    
+
+    private Object getConditionContainer(Condition condition) {
+        EObject container = condition.eContainer();
+        if (container instanceof Function function) {
+            return new FunctionConditionsKey(function, condition.isPostCondition());
+        }
+        return container;
+    }
+    private Iterable<Condition> getConditionSiblings(Object container) {
+        if (container instanceof FunctionConditionsKey key) {
+            return key.postCondition() ? key.function().getPostConditions() : key.function().getConditions();
+        }
+        if (container instanceof Data data) {
+            List<Condition> conditions = new ArrayList<>();
+            Set<Data> visited = new HashSet<>();
+            for (Data current = data; current != null && visited.add(current); current = current.getSuperType()) {
+                conditions.addAll(current.getConditions());
+            }
+            return conditions;
+        }
+        if (container instanceof RosettaTypeWithConditions typeWithConditions) {
+            return typeWithConditions.getConditions();
+        }
+        return List.of();
+    }
+    private record FunctionConditionsKey(Function function, boolean postCondition) {}
+
     private <T> T containerOfType(EObject eObject, Class<T> clazz) {
         EObject parent = eObject.eContainer();
         if (clazz.isInstance(parent)) {
@@ -96,9 +138,15 @@ public class RosettaUniqueNamesConfig {
     }
     
     protected void addGlobalCheck(EClass clusterType, boolean caseSensitive) {
-        duplicationClusters.put(clusterType, new DuplicationCluster(clusterType, scopes.global(), caseSensitive));
+        addGlobalCheck(clusterType, caseSensitive, DuplicationCluster.Severity.ERROR, null);
+    }
+    protected void addGlobalCheck(EClass clusterType, boolean caseSensitive, DuplicationCluster.Severity severity, String issueCode) {
+        duplicationClusters.put(clusterType, new DuplicationCluster(clusterType, scopes.global(), caseSensitive, severity, issueCode));
     }
     protected <Parent, Child extends RosettaNamed> void addLocalCheck(EClass clusterType, Class<Child> childClass, java.util.function.Function<Child, Parent> getParent, java.util.function.Function<Parent, Iterable<Child>> getChildren, boolean caseSensitive) {
-        duplicationClusters.put(clusterType, new DuplicationCluster(clusterType, scopes.local(childClass, getParent, getChildren), caseSensitive));
+        addLocalCheck(clusterType, childClass, getParent, getChildren, caseSensitive, DuplicationCluster.Severity.ERROR, null);
+    }
+    protected <Parent, Child extends RosettaNamed> void addLocalCheck(EClass clusterType, Class<Child> childClass, java.util.function.Function<Child, Parent> getParent, java.util.function.Function<Parent, Iterable<Child>> getChildren, boolean caseSensitive, DuplicationCluster.Severity severity, String issueCode) {
+        duplicationClusters.put(clusterType, new DuplicationCluster(clusterType, scopes.local(childClass, getParent, getChildren), caseSensitive, severity, issueCode));
     }
 }
