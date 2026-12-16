@@ -4,6 +4,10 @@ import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableMap;
 import com.regnosys.rosetta.builtin.RosettaBuiltinsService;
 import com.regnosys.rosetta.rosetta.RosettaPackage;
+import com.regnosys.rosetta.rosetta.RosettaTypeWithConditions;
+import com.regnosys.rosetta.rosetta.simple.Condition;
+import com.regnosys.rosetta.rosetta.simple.Data;
+import com.regnosys.rosetta.rosetta.simple.Function;
 import com.regnosys.rosetta.rosetta.simple.SimplePackage;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -16,7 +20,9 @@ import org.eclipse.xtext.validation.NamesAreUniqueValidationHelper;
 import org.eclipse.xtext.validation.ValidationMessageAcceptor;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.regnosys.rosetta.resource.RosettaResourceDescriptionStrategy.IN_OVERRIDDEN_NAMESPACE;
@@ -161,6 +167,63 @@ public class RosettaNamesAreUniqueValidationHelper extends NamesAreUniqueValidat
             return;
         }
         super.createDuplicateNameError(description, clusterType, acceptor);
+    }
+
+    @Override
+    public String getDuplicateNameErrorMessage(IEObjectDescription description, EClass clusterType,
+                                               EStructuralFeature feature) {
+        EObject object = description.getEObjectOrProxy();
+        if (object instanceof Condition condition) {
+            String message = getDuplicateConditionMessage(condition);
+            if (message != null) {
+                return message;
+            }
+        }
+        return super.getDuplicateNameErrorMessage(description, clusterType, feature);
+    }
+
+    private String getDuplicateConditionMessage(Condition condition) {
+        String name = condition.getName();
+        EObject container = condition.eContainer();
+        if (container instanceof Function function) {
+            String kind = condition.isPostCondition() ? "post-condition" : "condition";
+            return "Duplicate " + kind + " '" + name + "' in function '" + function.getName() + "'";
+        }
+        if (!(container instanceof RosettaTypeWithConditions type)) {
+            return null;
+        }
+        Optional<Condition> sibling = findConditionNamed(type, name, condition);
+        if (sibling.isPresent()) {
+            String otherName = sibling.get().getName();
+            if (otherName.equals(name)) {
+                return "Duplicate condition '" + name + "' in type '" + type.getName()
+                        + "': only one of them is evaluated";
+            }
+            return "Conditions '" + otherName + "' and '" + name + "' in type '" + type.getName()
+                    + "' differ only in case: their generated classes clash on case-insensitive file systems";
+        }
+        if (type instanceof Data data) {
+            Set<Data> visited = new HashSet<>();
+            visited.add(data);
+            for (Data superType = data.getSuperType(); superType != null && visited.add(superType); superType = superType.getSuperType()) {
+                Optional<Condition> inherited = findConditionNamed(superType, name, condition);
+                if (inherited.isPresent()) {
+                    String inheritedName = inherited.get().getName();
+                    String clash = inheritedName.equals(name)
+                            ? "has the same name as a condition"
+                            : "differs only in case from condition '" + inheritedName + "'";
+                    return "Condition '" + name + "' " + clash + " inherited from type '" + superType.getName()
+                            + "': it does not override it, both are evaluated";
+                }
+            }
+        }
+        return null;
+    }
+
+    private Optional<Condition> findConditionNamed(RosettaTypeWithConditions type, String name, Condition exclude) {
+        return type.getConditions().stream()
+                .filter(other -> other != exclude && name.equalsIgnoreCase(other.getName()))
+                .findFirst();
     }
 
     @Override

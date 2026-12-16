@@ -1,6 +1,5 @@
 package com.regnosys.rosetta.validation.names;
 
-import com.regnosys.rosetta.RosettaEcoreUtil;
 import com.regnosys.rosetta.rosetta.RosettaNamed;
 import com.regnosys.rosetta.rosetta.RosettaPackage;
 import com.regnosys.rosetta.rosetta.RosettaSymbol;
@@ -26,13 +25,11 @@ import java.util.Set;
 @Singleton
 public class RosettaUniqueNamesConfig {
     private final ClusterScopes scopes;
-    private final RosettaEcoreUtil rosettaEcoreUtil;
     private final Map<EClass, DuplicationCluster> duplicationClusters = new HashMap<>();
 
     @Inject
-    public RosettaUniqueNamesConfig(ClusterScopes scopes, RosettaEcoreUtil rosettaEcoreUtil) {
+    public RosettaUniqueNamesConfig(ClusterScopes scopes) {
         this.scopes = scopes;
-        this.rosettaEcoreUtil = rosettaEcoreUtil;
         initialize();
     }
     
@@ -74,13 +71,14 @@ public class RosettaUniqueNamesConfig {
         // Check function symbols have a unique name
         addLocalCheck(RosettaPackage.eINSTANCE.getRosettaSymbol(), RosettaSymbol.class, this::getFunctionContainer, this::getFunctionSymbols, true);
 
-        // Check conditions in a type or function have a unique name. Conditions are inherited: the
-        // validation of a type runs the conditions of its super types as well, and a condition in a
-        // sub type does not override an equally named one in a super type - both are evaluated. So
-        // just like attributes, a condition name must also be unique across the type hierarchy.
-        // This is a warning rather than an error, because some existing production models already
-        // have duplicate condition names.
-        addLocalCheck(SimplePackage.eINSTANCE.getCondition(), Condition.class, this::getConditionContainer, this::getConditionSiblings, true,
+        // Check conditions in a type or function have a unique name. Each condition of a type
+        // generates its own class, named after the type and the condition, so a duplicate within a
+        // type silently drops one of them, and the check has to be case-insensitive. Conditions are
+        // also inherited: a type runs the conditions of its super types too, and an equally named
+        // condition in a sub type does not override the inherited one - both are evaluated. So,
+        // just like attributes, a condition name must be unique across the type hierarchy.
+        // This is a warning rather than an error, because existing models have duplicate names.
+        addLocalCheck(SimplePackage.eINSTANCE.getCondition(), Condition.class, this::getConditionContainer, this::getConditionSiblings, false,
                 DuplicationCluster.Severity.WARNING, RosettaIssueCodes.DUPLICATE_CONDITION_NAME);
     }
 
@@ -96,47 +94,30 @@ public class RosettaUniqueNamesConfig {
     }
 
     private Object getConditionContainer(Condition condition) {
-        if (rosettaEcoreUtil.isConstraintCondition(condition)) {
-            // The name of a `one-of`/`choice` constraint is conventional boilerplate (it is even
-            // optional), not an identifier, so such conditions are excluded from this check.
-            return null;
-        }
         EObject container = condition.eContainer();
         if (container instanceof Function function) {
-            return new ConditionListKey(function, condition.isPostCondition());
+            return new FunctionConditionsKey(function, condition.isPostCondition());
         }
         return container;
     }
     private Iterable<Condition> getConditionSiblings(Object container) {
-        if (container instanceof ConditionListKey key) {
-            List<Condition> conditions = new ArrayList<>();
-            addCheckedConditions(conditions, key.postCondition() ? key.function().getPostConditions() : key.function().getConditions());
-            return conditions;
+        if (container instanceof FunctionConditionsKey key) {
+            return key.postCondition() ? key.function().getPostConditions() : key.function().getConditions();
         }
         if (container instanceof Data data) {
-            // Include the conditions of all super types, so a condition cannot shadow an inherited one.
             List<Condition> conditions = new ArrayList<>();
             Set<Data> visited = new HashSet<>();
             for (Data current = data; current != null && visited.add(current); current = current.getSuperType()) {
-                addCheckedConditions(conditions, current.getConditions());
+                conditions.addAll(current.getConditions());
             }
             return conditions;
         }
         if (container instanceof RosettaTypeWithConditions typeWithConditions) {
-            List<Condition> conditions = new ArrayList<>();
-            addCheckedConditions(conditions, typeWithConditions.getConditions());
-            return conditions;
+            return typeWithConditions.getConditions();
         }
         return List.of();
     }
-    private void addCheckedConditions(List<Condition> result, List<Condition> candidates) {
-        for (Condition condition : candidates) {
-            if (!rosettaEcoreUtil.isConstraintCondition(condition)) {
-                result.add(condition);
-            }
-        }
-    }
-    private record ConditionListKey(Function function, boolean postCondition) {}
+    private record FunctionConditionsKey(Function function, boolean postCondition) {}
 
     private <T> T containerOfType(EObject eObject, Class<T> clazz) {
         EObject parent = eObject.eContainer();

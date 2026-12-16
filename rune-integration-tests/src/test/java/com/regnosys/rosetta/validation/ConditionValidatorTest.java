@@ -60,8 +60,60 @@ public class ConditionValidatorTest extends AbstractValidatorTest {
 					condition Bar:
 						y exists
 				""", """
-				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in type 'Foo'' at 8:12, length 3, on Condition
-				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in type 'Foo'' at 11:12, length 3, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in type 'Foo': only one of them is evaluated' at 8:12, length 3, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in type 'Foo': only one of them is evaluated' at 11:12, length 3, on Condition
+				""");
+	}
+
+	@Test
+	void shouldGenerateDuplicateConditionNameWarningForNamesThatDifferOnlyInCase() {
+		assertIssues("""
+				type Foo:
+					x string (0..1)
+					y string (0..1)
+
+					condition Bar:
+						x exists
+
+					condition BAR:
+						y exists
+				""", """
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Conditions 'BAR' and 'Bar' in type 'Foo' differ only in case: their generated classes clash on case-insensitive file systems' at 8:12, length 3, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Conditions 'Bar' and 'BAR' in type 'Foo' differ only in case: their generated classes clash on case-insensitive file systems' at 11:12, length 3, on Condition
+				""");
+	}
+
+	@Test
+	void shouldGenerateDuplicateConditionNameWarningForChoiceAndOtherConditionInSameType() {
+		assertIssues("""
+				type Foo:
+					x string (0..1)
+					y string (0..1)
+
+					condition Choice:
+						one-of
+
+					condition Choice:
+						x exists
+				""", """
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Choice' in type 'Foo': only one of them is evaluated' at 8:12, length 6, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Choice' in type 'Foo': only one of them is evaluated' at 11:12, length 6, on Condition
+				""");
+	}
+
+	@Test
+	void shouldGenerateDuplicateConditionNameWarningForTypeAlias() {
+		assertIssues("""
+				typeAlias Foo: string
+
+					condition Bar:
+						item count > 1
+
+					condition Bar:
+						item count < 5
+				""", """
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in type 'Foo': only one of them is evaluated' at 6:12, length 3, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in type 'Foo': only one of them is evaluated' at 9:12, length 3, on Condition
 				""");
 	}
 
@@ -83,8 +135,51 @@ public class ConditionValidatorTest extends AbstractValidatorTest {
 					set result:
 						x
 				""", """
-				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in Function 'Foo'' at 10:12, length 3, on Condition
-				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in Function 'Foo'' at 13:12, length 3, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in function 'Foo'' at 10:12, length 3, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in function 'Foo'' at 13:12, length 3, on Condition
+				""");
+	}
+
+	@Test
+	void shouldGenerateDuplicateConditionNameWarningForFunctionPostCondition() {
+		assertIssues("""
+				func Foo:
+					inputs:
+						x string (0..1)
+					output:
+						result string (0..1)
+
+					set result:
+						x
+
+					post-condition Bar:
+						result exists
+
+					post-condition Bar:
+						result exists
+				""", """
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate post-condition 'Bar' in function 'Foo'' at 13:17, length 3, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate post-condition 'Bar' in function 'Foo'' at 16:17, length 3, on Condition
+				""");
+	}
+
+	@Test
+	void shouldNotGenerateDuplicateConditionNameWarningForConditionAndPostConditionWithSameName() {
+		assertNoIssues("""
+				func Foo:
+					inputs:
+						x string (0..1)
+					output:
+						result string (0..1)
+
+					condition Bar:
+						x exists
+
+					set result:
+						x
+
+					post-condition Bar:
+						result exists
 				""");
 	}
 
@@ -103,14 +198,34 @@ public class ConditionValidatorTest extends AbstractValidatorTest {
 					condition Bar:
 						y exists
 				""", """
-				WARNING (RosettaIssueCodes.duplicateConditionName) 'Duplicate condition 'Bar' in type 'Sub'' at 13:12, length 3, on Condition
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Condition 'Bar' has the same name as a condition inherited from type 'Foo': it does not override it, both are evaluated' at 13:12, length 3, on Condition
 				""");
 	}
 
 	@Test
-	void shouldNotGenerateDuplicateConditionNameWarningForConstraintConditions() {
-		// The name of a `one-of`/`choice` constraint is conventional boilerplate, not an identifier.
-		assertNoIssues("""
+	void shouldGenerateDuplicateConditionNameWarningWhenShadowingConditionOfIndirectSuperType() {
+		assertIssues("""
+				type Foo:
+					x string (0..1)
+
+					condition Bar:
+						x exists
+
+				type Middle extends Foo:
+
+				type Sub extends Middle:
+					y string (0..1)
+
+					condition BAR:
+						y exists
+				""", """
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Condition 'BAR' differs only in case from condition 'Bar' inherited from type 'Foo': it does not override it, both are evaluated' at 15:12, length 3, on Condition
+				""");
+	}
+
+	@Test
+	void shouldGenerateDuplicateConditionNameWarningWhenShadowingInheritedChoiceCondition() {
+		assertIssues("""
 				type Foo:
 					x string (0..1)
 					y string (0..1)
@@ -124,6 +239,8 @@ public class ConditionValidatorTest extends AbstractValidatorTest {
 
 					condition Choice:
 						optional choice z, w
+				""", """
+				WARNING (RosettaIssueCodes.duplicateConditionName) 'Condition 'Choice' has the same name as a condition inherited from type 'Foo': it does not override it, both are evaluated' at 15:12, length 6, on Condition
 				""");
 	}
 
