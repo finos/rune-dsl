@@ -62,7 +62,7 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - name: Install XQ
       run: pip install xq
     - uses: ./.github/actions/maven-build
@@ -70,7 +70,7 @@ jobs:
         build-command: install
         run-tests: false
     - name: License XML report
-      run: mvn org.codehaus.mojo:license-maven-plugin:2.4.0:aggregate-download-licenses
+      run: mvn org.codehaus.mojo:license-maven-plugin:2.10.0:aggregate-download-licenses
     - name: Validate XML report
       run: |
         LICENSE_REPORT=`xq "//dependency[${{ env.ALLOW_LICENSES }}]" ./${{ env.REPORT_PATH }}/licenses.xml`
