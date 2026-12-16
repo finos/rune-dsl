@@ -37,9 +37,26 @@
       "enabled": false
     },
     {
-      "description": "Xtext, Jackson and Guava are kept off major bumps. Minor and patch updates are fine.",
+      "description": "Look up Xtext patches separately from minors. By default Renovate only considers the newest of the two, so with minors disabled below, a patch would be missed whenever a newer minor exists.",
       "matchPackageNames": [
-        "/^org\\.eclipse\\.xtext[.:]/",
+        "/^org\\.eclipse\\.xtext[.:]/"
+      ],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "Xtext is kept off minor and major bumps entirely. Only patch updates are allowed through, and standalone rather than grouped.",
+      "matchPackageNames": [
+        "/^org\\.eclipse\\.xtext[.:]/"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Jackson and Guava are kept off major bumps. Minor and patch updates are fine.",
+      "matchPackageNames": [
         "/^com\\.fasterxml\\.jackson[.:]/",
         "com.google.guava:guava"
       ],
@@ -97,7 +114,7 @@
       "groupSlug": "npm-minor-and-patch"
     },
     {
-      "description": "Group the remaining Eclipse dependencies (EMF, Xcore, LSP4J). These often introduce breaking changes in minor version upgrades. Xtext is excluded because it has its own group.",
+      "description": "Group the remaining Eclipse dependencies (EMF, Xcore, LSP4J). These often introduce breaking changes in minor version upgrades. Xtext is excluded so its patch updates stay standalone.",
       "groupName": "eclipse dependencies",
       "groupSlug": "eclipse-dependencies",
       "matchPackageNames": [
