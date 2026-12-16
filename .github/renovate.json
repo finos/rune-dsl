@@ -37,10 +37,18 @@
       "enabled": false
     },
     {
-      "description": "Xtext and Jackson are kept off minor and major bumps entirely. Only patch updates are allowed through, and standalone rather than grouped.",
+      "description": "Look up Guava patches separately from minors. By default Renovate only considers the newest of the two, so with minors disabled below, a patch would be missed whenever a newer minor exists.",
+      "matchPackageNames": [
+        "com.google.guava:guava"
+      ],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "Xtext, Jackson and Guava are kept off minor and major bumps entirely. Only patch updates are allowed through, and standalone rather than grouped.",
       "matchPackageNames": [
         "/^org\\.eclipse\\.xtext[.:]/",
-        "/^com\\.fasterxml\\.jackson[.:]/"
+        "/^com\\.fasterxml\\.jackson[.:]/",
+        "com.google.guava:guava"
       ],
       "matchUpdateTypes": [
         "major",
@@ -81,7 +89,8 @@
       "groupSlug": "maven-minor-and-patch",
       "matchPackageNames": [
         "!/^org\\.eclipse\\./",
-        "!/^com\\.fasterxml\\.jackson[.:]/"
+        "!/^com\\.fasterxml\\.jackson[.:]/",
+        "!com.google.guava:guava"
       ]
     },
     {
