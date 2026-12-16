@@ -59,6 +59,8 @@ type ConstituentWeight:
       then basketPercentage >= 0.0 and basketPercentage <= 1.0
 ```
 
+A type also inherits the conditions of the type it extends: validating an object runs its own conditions and those of every super type. A condition cannot override an inherited one, so give each condition a name that is unique, ignoring case, within its type and the types it extends. A duplicate name is reported as a warning.
+
 
 ### 2.1 Choice conditions
 Sometimes, the validity of one attribute depends on another. Rune provides ‘choice’ rules to handle these relationships without writing complex boolean logic.

@@ -3,7 +3,7 @@ description: Run a Maven Build
 
 inputs:
   build-command:
-    description: The Maven goal(s)/command to run after 'clean'. E.g. 'package' or 'install org.sonatype.central:central-publishing-maven-plugin:0.7.0:publish -P release'.
+    description: The Maven goal(s)/command to run after 'clean'. E.g. 'package' or 'install org.sonatype.central:central-publishing-maven-plugin:publish -P release'.
     required: false
     default: package
   run-tests:
@@ -16,7 +16,7 @@ inputs:
     required: false
     default: '.'
   set-version:
-    description: If provided, runs 'mvn versions:set -DgenerateBackupPoms=false -DnewVersion=<value>' before the build.
+    description: If provided, runs 'mvn versions:set -DgenerateBackupPoms=false -DprocessAllModules -DnewVersion=<value>' before the build.
     required: false
     default: ''
 
@@ -24,7 +24,7 @@ runs:
   using: "composite"
   steps:
     - name: Set up JDK 21 for x64
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@v6
       with:
         java-version: '21'
         distribution: 'temurin'
@@ -52,7 +52,7 @@ runs:
       if: ${{ inputs.set-version != '' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: mvn -B versions:set -DgenerateBackupPoms=false -DnewVersion=${{ inputs.set-version }}
+      run: mvn -B versions:set -DgenerateBackupPoms=false -DprocessAllModules -DnewVersion=${{ inputs.set-version }}
     - name: Build with Maven
       shell: bash
       working-directory: ${{ inputs.working-directory }}

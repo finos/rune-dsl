@@ -20,6 +20,8 @@ import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.Module;
 import com.regnosys.rosetta.config.file.RuneConfigurationFileProvider;
+import com.regnosys.rosetta.generator.license.SpdxLicense;
+import com.regnosys.rosetta.generator.license.SpdxLicenseReader;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.resolver.filter.ArtifactFilter;
 import org.apache.maven.artifact.resolver.filter.ScopeArtifactFilter;
@@ -37,9 +39,13 @@ import org.eclipse.xtext.maven.Language;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -85,6 +91,15 @@ public abstract class AbstractRuneGeneratorMojo extends AbstractXtextGeneratorMo
     @Deprecated
     @Parameter
     private String rosettaConfig;
+
+    /**
+     * An SPDX tag-value file, such as the model's {@code LICENSE.spdx}. Its {@code PackageCopyrightText}
+     * and {@code PackageLicenseDeclared} are written as a header into each generated file whose type has
+     * comments. The build fails if the file does not give both. Without it, generated files carry no
+     * licence header.
+     */
+    @Parameter
+    private File licenseFile;
 
     @Parameter(defaultValue = "${project.compileSourceRoots}", required = true)
     private List<String> javaSourceRoots;
@@ -296,8 +311,10 @@ public abstract class AbstractRuneGeneratorMojo extends AbstractXtextGeneratorMo
         language.setJavaSupport(false);
 
         String resolvedConfig = resolveConfig();
+        SpdxLicense license = readLicense(licenseFile);
         Map<String, LanguageAccess> languages = new RuneLanguageAccessFactory()
-                .createLanguageAccess(language, resolvedConfig, this.getClass().getClassLoader(), createClasspathClassLoader());
+                .createLanguageAccess(language, resolvedConfig, license,
+                        this.getClass().getClassLoader(), createClasspathClassLoader());
         Injector injector = Guice.createInjector(createModule());
         RuneStandaloneBuilder builder = injector.getInstance(RuneStandaloneBuilder.class);
         builder.setBaseDir(getProject().getBasedir().getAbsolutePath());
@@ -308,9 +325,14 @@ public abstract class AbstractRuneGeneratorMojo extends AbstractXtextGeneratorMo
         builder.setSourceDirs(getSourceRoots());
         builder.setJavaSourceDirs(javaSourceRoots);
         builder.setFailOnValidationError(failOnValidationError);
-        builder.setTempDir(createTempDir().getAbsolutePath());
+        File tempDir = createTempDir();
+        builder.setTempDir(tempDir.getAbsolutePath());
         builder.setDebugLog(getLog().isDebugEnabled());
-        builder.setIncrementalBuild(incrementalXtextBuild);
+        boolean licenseChanged = isLicenseChangedSinceLastBuild(tempDir, license);
+        if (licenseChanged && incrementalXtextBuild) {
+            getLog().info("The licence differs from the last build's, so every model is regenerated.");
+        }
+        builder.setIncrementalBuild(incrementalXtextBuild && !licenseChanged);
         builder.setWriteStorageResources(writeStorageResources);
         if (writeClasspathConfiguration) {
             builder.setClasspathConfigurationLocation(classpathConfigurationLocation, mojoExecution.getGoal(), getClassOutputDirectory());
@@ -323,6 +345,9 @@ public abstract class AbstractRuneGeneratorMojo extends AbstractXtextGeneratorMo
         boolean errorDetected = !builder.launch();
         if (errorDetected && failOnValidationError) {
             throw new MojoExecutionException("Execution failed due to a severe validation error.");
+        }
+        if (!errorDetected) {
+            recordLicense(tempDir, license);
         }
         if (writesModelProperties()) {
             writeModelProperties();
@@ -362,6 +387,43 @@ public abstract class AbstractRuneGeneratorMojo extends AbstractXtextGeneratorMo
         conf.setVerbose(getLog().isDebugEnabled());
         conf.setSkipAnnotationProcessing(compilerSkipAnnotationProcessing);
         conf.setPreserveInformationAboutFormalParameters(compilerPreserveInformationAboutFormalParameters);
+    }
+
+    static SpdxLicense readLicense(File licenseFile) throws MojoExecutionException {
+        if (licenseFile == null) {
+            return null;
+        }
+        try {
+            return new SpdxLicenseReader().read(licenseFile.toPath());
+        } catch (IllegalArgumentException | UncheckedIOException e) {
+            throw new MojoExecutionException("Cannot use the licence file " + licenseFile + ": " + e.getMessage(), e);
+        }
+    }
+
+    // The licence the last successful build used, so that a changed licence forces a full build.
+    private static final String LICENSE_RECORD = "licence-header.txt";
+
+    static boolean isLicenseChangedSinceLastBuild(File tempDir, SpdxLicense license) throws MojoExecutionException {
+        Path record = tempDir.toPath().resolve(LICENSE_RECORD);
+        try {
+            String last = Files.exists(record) ? Files.readString(record, StandardCharsets.UTF_8) : "";
+            return !last.equals(describe(license));
+        } catch (IOException e) {
+            throw new MojoExecutionException("Cannot read " + record + ".", e);
+        }
+    }
+
+    static void recordLicense(File tempDir, SpdxLicense license) throws MojoExecutionException {
+        Path record = tempDir.toPath().resolve(LICENSE_RECORD);
+        try {
+            Files.writeString(record, describe(license), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new MojoExecutionException("Cannot write " + record + ".", e);
+        }
+    }
+
+    private static String describe(SpdxLicense license) {
+        return license == null ? "" : license.identifier() + "\n" + license.copyright();
     }
 
     private File createTempDir() {
