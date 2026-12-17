@@ -37,6 +37,14 @@ public class TypeValidator extends AbstractDeclarativeRosettaValidator {
 	}
 	
 	@Check
+	public void checkTypeNameIsNotReserved(Data data) {
+		String name = data.getName();
+		if (GeneratedJavaPackageNames.isReserved(name)) {
+			error(GeneratedJavaPackageNames.reservedNameMessage("Type", name), ROSETTA_NAMED__NAME, INVALID_NAME);
+		}
+	}
+	
+	@Check
 	public void checkDoNotExtendChoice(Data data) {
 		// TODO: remove once Choice does not extend Data anymore
 		if (data.getSuperType() instanceof Choice) {
