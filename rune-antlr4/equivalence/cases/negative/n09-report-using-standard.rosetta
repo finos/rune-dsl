@@ -1,0 +1,7 @@
+namespace test.cases
+
+report EU EMIR in T+1
+    from Foo
+    when IsReportable
+    using standard EMIR
+    with type FooReport

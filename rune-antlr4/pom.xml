@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright 2026 REGnosys
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.finos.rune</groupId>
+        <artifactId>org.finos.rune.parent</artifactId>
+        <version>0.0.0.main-SNAPSHOT</version>
+    </parent>
+
+    <name>Rune DSL ANTLR4 grammar</name>
+    <artifactId>rune-antlr4</artifactId>
+
+    <description>
+        Responsibilities: an ANTLR4 grammar for the Rune DSL, beside the Xtext grammar of rune-lang, and a
+        test that the two accept and reject the same inputs (the cases in equivalence/ and every .rosetta
+        file of this repository).
+    </description>
+
+    <properties>
+        <antlr4.version>4.13.2</antlr4.version>
+        <jmh.version>1.37</jmh.version>
+        <!-- the benchmark profile's options: a folder with one sub-folder per input set, and JMH options -->
+        <benchmark.corpus></benchmark.corpus>
+        <benchmark.jmh></benchmark.jmh>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.antlr</groupId>
+            <artifactId>antlr4-runtime</artifactId>
+            <version>${antlr4.version}</version>
+        </dependency>
+
+        <!-- the reference implementation the equivalence test compares against -->
+        <dependency>
+            <groupId>org.finos.rune</groupId>
+            <artifactId>rune-lang</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- the parse benchmark (src/test/java/.../benchmark), compiled with the tests, run only by -Pbenchmark -->
+        <dependency>
+            <groupId>org.openjdk.jmh</groupId>
+            <artifactId>jmh-core</artifactId>
+            <version>${jmh.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.openjdk.jmh</groupId>
+            <artifactId>jmh-generator-annprocess</artifactId>
+            <version>${jmh.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.antlr</groupId>
+                <artifactId>antlr4-maven-plugin</artifactId>
+                <version>${antlr4.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>antlr4</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <treatWarningsAsErrors>true</treatWarningsAsErrors>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- deep expressions recurse deeply in both parsers -->
+                    <argLine>-Xss64m</argLine>
+                    <excludes>
+                        <!-- classes JMH generates for the benchmark are not tests -->
+                        <exclude>**/jmh_generated/**</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <!-- Runs the parse benchmark, from the repository root:
+                 mvn -pl rune-antlr4 -am -Pbenchmark -DskipTests verify [-Dbenchmark.corpus=<folder>] [-Dbenchmark.jmh="<JMH options>"] -->
+            <id>benchmark</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>parse-benchmark</id>
+                                <phase>integration-test</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>java</executable>
+                                    <classpathScope>test</classpathScope>
+                                    <workingDirectory>${project.basedir}</workingDirectory>
+                                    <commandlineArgs>-Drune.antlr4.benchmark.corpus=${benchmark.corpus} -classpath %classpath com.regnosys.rosetta.antlr4.benchmark.ParseBenchmarkMain ${benchmark.jmh}</commandlineArgs>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

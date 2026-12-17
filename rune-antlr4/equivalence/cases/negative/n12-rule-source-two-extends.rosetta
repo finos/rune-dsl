@@ -1,0 +1,4 @@
+namespace test.cases
+
+rule source S extends A, B {
+}

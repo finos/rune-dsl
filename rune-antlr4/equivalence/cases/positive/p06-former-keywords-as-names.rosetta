@@ -1,0 +1,9 @@
+namespace test.cases
+
+type Foo:
+    value string (1..1)
+    pattern string (0..1)
+    path string (0..1)
+    meta int (0..1)
+    tag int (0..1)
+    to int (0..1)
