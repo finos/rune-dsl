@@ -37,13 +37,6 @@
       "enabled": false
     },
     {
-      "description": "Look up Xtext patches separately from minors. By default Renovate only considers the newest of the two, so with minors disabled below, a patch would be missed whenever a newer minor exists.",
-      "matchPackageNames": [
-        "/^org\\.eclipse\\.xtext[.:]/"
-      ],
-      "separateMinorPatch": true
-    },
-    {
       "description": "Xtext is kept off minor and major bumps entirely. Only patch updates are allowed through, and standalone rather than grouped.",
       "matchPackageNames": [
         "/^org\\.eclipse\\.xtext[.:]/"
@@ -123,9 +116,10 @@
       ]
     },
     {
-      "description": "Bump every Xtext artifact in one PR: the version lives in rune-bom and, for the xtext-maven-plugin build plugin, in the root pom, and the two must not drift apart.",
+      "description": "Bump every Xtext artifact in one PR: the version lives in rune-bom and, for the xtext-maven-plugin build plugin, in the root pom, and the two must not drift apart. Patches are looked up separately from minors because Renovate otherwise only considers the newest of the two, so the disabled minors would hide them.",
       "groupName": "xtext",
       "groupSlug": "xtext",
+      "separateMinorPatch": true,
       "matchPackageNames": [
         "/^org\\.eclipse\\.xtext[.:]/"
       ]
