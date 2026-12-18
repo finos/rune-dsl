@@ -174,6 +174,18 @@ public class ExpressionOperatorsNullSafe {
 		}
 	}
 	
+	// default
+	
+	/**
+	 * Returns the single value of the mapper, or the default value if it has none.
+	 * Unlike {@link Mapper#getOrDefault(Object)}, this also accepts a mapper whose item type
+	 * is a wildcard, such as {@code MapperS<? extends Foo>}, with a default of type {@code Foo}.
+	 */
+	public static <T> T getOrDefault(Mapper<? extends T> mapper, T defaultValue) {
+		T value = mapper.get();
+		return value != null ? value : defaultValue;
+	}
+	
 	interface CompareFunction<T, U> {
 	    ComparisonResult apply(T t, U u, CardinalityOperator o);
 	}

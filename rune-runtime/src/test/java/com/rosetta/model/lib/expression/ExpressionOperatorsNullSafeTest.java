@@ -179,6 +179,24 @@ public class ExpressionOperatorsNullSafeTest {
 		assertThat(result.get(), is(true));
 	}
 
+	@Test
+	public void getOrDefaultShouldReturnValueOfWildcardMapper() {
+		MapperS<? extends Number> mapper = MapperS.of(5);
+
+		Number result = ExpressionOperatorsNullSafe.getOrDefault(mapper, 1.5);
+
+		assertThat(result, is((Number) 5));
+	}
+
+	@Test
+	public void getOrDefaultShouldReturnDefaultForEmptyWildcardMapper() {
+		MapperS<? extends Number> mapper = MapperS.ofNull();
+
+		Number result = ExpressionOperatorsNullSafe.getOrDefault(mapper, 1.5);
+
+		assertThat(result, is((Number) 1.5));
+	}
+
 	// Test classes
 
 	private static class Foo {
