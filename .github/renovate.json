@@ -37,14 +37,24 @@
       "enabled": false
     },
     {
-      "description": "Xtext and Jackson are kept off minor and major bumps entirely. Only patch updates are allowed through, and standalone rather than grouped.",
+      "description": "Xtext is kept off minor and major bumps entirely. Only patch updates are allowed through, and standalone rather than grouped.",
       "matchPackageNames": [
-        "/^org\\.eclipse\\.xtext[.:]/",
-        "/^com\\.fasterxml\\.jackson[.:]/"
+        "/^org\\.eclipse\\.xtext[.:]/"
       ],
       "matchUpdateTypes": [
         "major",
         "minor"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Jackson and Guava are kept off major bumps. Minor and patch updates are fine, but an application that sets its own Jackson version must move to at least the same minor before it takes modules built on this one.",
+      "matchPackageNames": [
+        "/^com\\.fasterxml\\.jackson[.:]/",
+        "com.google.guava:guava"
+      ],
+      "matchUpdateTypes": [
+        "major"
       ],
       "enabled": false
     },
@@ -106,9 +116,10 @@
       ]
     },
     {
-      "description": "Bump every Xtext artifact in one PR: the version lives in rune-bom and, for the xtext-maven-plugin build plugin, in the root pom, and the two must not drift apart.",
+      "description": "Bump every Xtext artifact in one PR: the version lives in rune-bom and, for the xtext-maven-plugin build plugin, in the root pom, and the two must not drift apart. Patches are looked up separately from minors because Renovate otherwise only considers the newest of the two, so the disabled minors would hide them.",
       "groupName": "xtext",
       "groupSlug": "xtext",
+      "separateMinorPatch": true,
       "matchPackageNames": [
         "/^org\\.eclipse\\.xtext[.:]/"
       ]
