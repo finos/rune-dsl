@@ -1121,4 +1121,41 @@ public class RosettaFormattingTest {
 						bar exists
 				""");
 	}
+
+	@Test
+	void testNestedSwitchWithUnresolvedCaseTypes() {
+		formatAndAssert("""
+				namespace repro
+
+				func Repro:
+				  inputs:
+				      a int (0..1)
+				  output:
+				      result int (0..1)
+
+				  set result:
+				      a switch
+				          Missing1 then
+				              (switch
+				                  Missing2 then item,
+				                  default empty),
+				          default empty
+				""", """
+				namespace repro
+
+				func Repro:
+					inputs:
+						a int (0..1)
+					output:
+						result int (0..1)
+
+					set result:
+						a switch
+							Missing1 then
+								(switch
+									Missing2 then item,
+									default empty),
+							default empty
+				""");
+	}
 }
