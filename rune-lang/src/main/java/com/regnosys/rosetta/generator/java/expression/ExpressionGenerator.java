@@ -524,7 +524,13 @@ public class ExpressionGenerator extends RosettaExpressionSwitch<JavaStatementBu
 					JavaStatementBuilder rightCode = javaCode(right, context.withExpected(joined));
 
 					return leftCode
-						.then(rightCode, (l, r) -> JavaExpression.from(out -> out.write(l, ".getOrDefault(", r, ")"), resultType), context.scope);
+						.then(rightCode, (l, r) -> {
+							if (typeUtil.hasWildcardArgument(l.getExpressionType())) {
+								// `Mapper<? extends T>.getOrDefault(T)` does not compile, so use the runtime helper.
+								return JavaExpression.from(out -> out.write(runtimeMethod("getOrDefault"), "(", l, ", ", r, ")"), resultType);
+							}
+							return JavaExpression.from(out -> out.write(l, ".getOrDefault(", r, ")"), resultType);
+						}, context.scope);
 				}
 			}
 			case "join": {
