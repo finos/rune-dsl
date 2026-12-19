@@ -938,4 +938,79 @@ public class RosettaFormattingTest {
 						bar exists
 				""");
 	}
+
+	@Test
+	void testNestedSwitchFormatting() {
+		formatAndAssert("""
+				namespace repro
+
+				func Repro:
+				  inputs:
+				      a int (0..1)
+				  output:
+				      result int (0..1)
+
+				  set result:
+				      a switch
+				          Missing1 then
+				              (switch
+				                  Missing2 then item,
+				                  default empty),
+				          default empty
+				""", """
+				namespace repro
+
+				func Repro:
+					inputs:
+						a int (0..1)
+					output:
+						result int (0..1)
+
+					set result:
+						a switch
+							Missing1 then
+								(switch
+									Missing2 then item,
+									default empty),
+							default empty
+				""");
+		formatAndAssert("""
+				namespace repro
+				enum Color:
+				  Red
+				  Blue
+				func Repro:
+				  inputs:
+				      c Color (0..1)
+				  output:
+				      result int (0..1)
+
+				  set result:
+				      c switch
+				          Red then
+				              (c switch
+				                  Blue then 1,
+				                  default empty),
+				          default empty
+				""", """
+				namespace repro
+
+				enum Color:
+					Red
+					Blue
+
+				func Repro:
+					inputs:
+						c Color (0..1)
+					output:
+						result int (0..1)
+
+					set result:
+						c switch
+							Red then (c switch
+									Blue then 1,
+									default empty),
+							default empty
+				""");
+	}
 }

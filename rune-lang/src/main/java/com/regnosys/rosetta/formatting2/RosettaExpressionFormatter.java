@@ -617,7 +617,7 @@ public class RosettaExpressionFormatter extends AbstractRosettaFormatter2 {
 				ISemanticRegion thenOrDefaultRegion = thenOrDefault;
 
 				RosettaExpression caseExpression = switchCase.getExpression();
-				formattingUtil.formatInlineOrMultiline(document, switchCase,
+				formattingUtil.formatInlineOrMultiline(doc, switchCase,
 						mode.singleLineIf(shouldBeOnSingleLine(caseExpression)),
 						formattingUtil.getPreference(doc, RosettaFormatterPreferenceKeys.conditionalMaxLineWidth),
 						nestedDoc -> { // case: short conditional
