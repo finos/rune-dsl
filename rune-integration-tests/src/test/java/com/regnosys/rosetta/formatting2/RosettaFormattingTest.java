@@ -940,7 +940,7 @@ public class RosettaFormattingTest {
 	}
 
 	@Test
-	void testNestedSwitchWithUnresolvedCaseTypes() {
+	void testNestedSwitchFormatting() {
 		formatAndAssert("""
 				namespace repro
 
@@ -971,6 +971,44 @@ public class RosettaFormattingTest {
 							Missing1 then
 								(switch
 									Missing2 then item,
+									default empty),
+							default empty
+				""");
+		formatAndAssert("""
+				namespace repro
+				enum Color:
+				  Red
+				  Blue
+				func Repro:
+				  inputs:
+				      c Color (0..1)
+				  output:
+				      result int (0..1)
+
+				  set result:
+				      c switch
+				          Red then
+				              (c switch
+				                  Blue then 1,
+				                  default empty),
+				          default empty
+				""", """
+				namespace repro
+
+				enum Color:
+					Red
+					Blue
+
+				func Repro:
+					inputs:
+						c Color (0..1)
+					output:
+						result int (0..1)
+
+					set result:
+						c switch
+							Red then (c switch
+									Blue then 1,
 									default empty),
 							default empty
 				""");
