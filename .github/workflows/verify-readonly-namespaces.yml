@@ -59,6 +59,9 @@ on:
         default: "https://rune.finos.org/docs/developers/generated-namespaces"
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
