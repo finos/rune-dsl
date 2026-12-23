@@ -9,6 +9,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  # Submitting the dependency graph needs write access.
+  contents: write
+
 jobs:
   build-and-upload-dependency-graph:
     runs-on: ubuntu-latest
