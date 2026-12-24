@@ -44,6 +44,18 @@ public class EnumValidatorTest implements RosettaIssueCodes {
     }
 
     @Test
+    public void testEnumNameCannotBeAGeneratedJavaPackageName() {
+        RosettaModel model = modelHelper.parseRosetta("""
+            enum reports:
+              [suppressWarnings capitalisation]
+                Other
+            """);
+        
+        validationTestHelper.assertError(model, RosettaPackage.Literals.ROSETTA_ENUMERATION, INVALID_NAME,
+            "Enumeration name 'reports' is reserved, because the generated Java code uses it as the name of a package in this namespace");
+    }
+
+    @Test
     public void testDuplicateEnumValue() {
         RosettaModel model = modelHelper.parseRosetta("""
             enum Foo:

@@ -30,6 +30,39 @@ class TypeValidatorTest extends AbstractValidatorTest {
     }
 
     @Test
+    void testTypeNameCannotBeAGeneratedJavaPackageName() {
+        assertIssues("""
+                        type functions:
+                          [suppressWarnings capitalisation]
+                            attr string (1..1)
+                        """,
+                """
+                        ERROR (RosettaIssueCodes.invalidName) 'Type name 'functions' is reserved, because the generated Java code uses it as the name of a package in this namespace' at 4:6, length 9, on Data
+                        """);
+    }
+
+    @Test
+    void testChoiceNameCannotBeAGeneratedJavaPackageName() {
+        assertIssues("""
+                        choice meta:
+                          [suppressWarnings capitalisation]
+                            string
+                            number
+                        """,
+                """
+                        ERROR (RosettaIssueCodes.invalidName) 'Type name 'meta' is reserved, because the generated Java code uses it as the name of a package in this namespace' at 4:8, length 4, on Choice
+                        """);
+    }
+
+    @Test
+    void testReservedPackageNamesAreCaseSensitive() {
+        assertNoIssues("""
+                type Functions:
+                    attr string (1..1)
+                """);
+    }
+
+    @Test
     void testTypeNameMayStartWithUnderscore() {
         assertNoIssues("""
                 type _PartyIdentifier:

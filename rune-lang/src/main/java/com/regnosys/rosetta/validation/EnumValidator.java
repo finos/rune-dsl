@@ -12,6 +12,7 @@ import java.util.Set;
 import static com.regnosys.rosetta.rosetta.RosettaPackage.Literals.ROSETTA_ENUMERATION__PARENT;
 import static com.regnosys.rosetta.rosetta.RosettaPackage.Literals.ROSETTA_NAMED__NAME;
 import static com.regnosys.rosetta.validation.RosettaIssueCodes.INVALID_CASE;
+import static com.regnosys.rosetta.validation.RosettaIssueCodes.INVALID_NAME;
 
 public class EnumValidator extends AbstractDeclarativeRosettaValidator {
 	@Inject
@@ -27,6 +28,14 @@ public class EnumValidator extends AbstractDeclarativeRosettaValidator {
 		boolean suppressed = warningSuppressionHelper.isCapitalisationSuppressed(enumeration);
 		if (!suppressed && name != null && Character.isLowerCase(name.charAt(0))) {
 			warning("Enumeration name should start with a capital", ROSETTA_NAMED__NAME, INVALID_CASE);
+		}
+	}
+	
+	@Check
+	public void checkEnumNameIsNotReserved(RosettaEnumeration enumeration) {
+		String name = enumeration.getName();
+		if (GeneratedJavaPackageNames.isReserved(name)) {
+			error(GeneratedJavaPackageNames.reservedNameMessage("Enumeration", name), ROSETTA_NAMED__NAME, INVALID_NAME);
 		}
 	}
 	
