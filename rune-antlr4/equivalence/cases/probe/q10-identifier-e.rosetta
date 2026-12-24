@@ -1,0 +1,4 @@
+namespace test.cases
+
+type Foo:
+    e string (1..1)

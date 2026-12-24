@@ -1,0 +1,5 @@
+namespace test.cases
+
+rule source S {
+    enums
+}

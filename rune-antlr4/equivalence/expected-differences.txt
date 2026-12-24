@@ -1,0 +1,11 @@
+# Known accept/reject differences between the Xtext parser and the ANTLR4 grammar.
+# Format: <path relative to this file> TAB <xtext-rejects|antlr4-rejects|first-error-line> TAB <reason>
+# The check fails if a listed file, when checked, no longer shows exactly this difference.
+cases/probe/q04-minus-space-literal.rosetta	xtext-rejects	whitespace between sign and digits: Xtext's Integer value converter throws NumberFormatException on " 1"
+cases/probe/q07-trailing-dot-number.rosetta	xtext-rejects	`1.` at the end of the input: Xtext's BigDecimal value converter throws NullPointerException
+cases/probe/q16-number-space-dot.rosetta	xtext-rejects	whitespace inside a decimal (`1 . 5`): Xtext's BigDecimal value converter throws NullPointerException
+cases/probe/q33-condition-list-literal-or-annotation.rosetta	xtext-rejects	`[a] -> x exists` as a condition body: Xtext's =>(References|Annotations)* predicate commits `[a]` to an annotation, then fails at `->`; ANTLR4 reads `[a]` as a list literal
+cases/probe/q35-trailing-dot-then-whitespace-and-tokens.rosetta	xtext-rejects	`1.` followed by whitespace: Xtext's BigDecimal value converter throws NullPointerException
+cases/probe/q36-trailing-dot-then-space-comma.rosetta	xtext-rejects	`1.` followed by a space: Xtext's BigDecimal value converter throws NullPointerException
+cases/probe/q37-trailing-dot-then-comment-at-end.rosetta	xtext-rejects	`1.` followed by a comment: Xtext's BigDecimal value converter throws NullPointerException
+cases/negative/n10-rule-as-identifier.rosetta	first-error-line	both reject at the deleted `as "..."`; Xtext attaches the error to the enclosing expression node (line 4), ANTLR4 reports it at the `as` token (line 5)

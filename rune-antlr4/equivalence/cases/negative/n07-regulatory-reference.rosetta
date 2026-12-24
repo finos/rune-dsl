@@ -1,0 +1,5 @@
+namespace test.cases
+
+type Foo:
+    [regulatoryReference ESMA MiFIR article "1"]
+    bar string (1..1)

@@ -1,0 +1,7 @@
+namespace test.cases
+
+rule source S {
+    Foo:
+        [meta "x"]
+        + bar
+}

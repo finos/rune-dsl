@@ -1,0 +1,10 @@
+namespace test.cases
+
+func F:
+    [ingest a.b.MySchema]
+    [projection]
+    inputs:
+        a string (1..1)
+    output:
+        r string (1..1)
+    set r: a

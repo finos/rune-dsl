@@ -1,0 +1,6 @@
+namespace test.cases
+
+typeAlias Short: string(maxLength: 5)
+    [deprecated]
+    condition C:
+        item exists

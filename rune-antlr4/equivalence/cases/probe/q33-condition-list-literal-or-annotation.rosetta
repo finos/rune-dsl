@@ -1,0 +1,7 @@
+namespace test.cases
+
+type Foo:
+    a int (1..1)
+
+    condition C:
+        [a] -> x exists

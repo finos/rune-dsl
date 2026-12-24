@@ -1,0 +1,5 @@
+namespace test.cases
+
+type Foo:
+    [regulatoryReference ESMA]
+    bar string (1..1)
