@@ -190,6 +190,102 @@ public class ChoiceValidatorTest extends AbstractValidatorTest {
 	}
 
 	@Test
+	public void testOwnOptionAndNestedOptionWithMetadataSharingABasicTypeIsAnError() {
+		assertIssues("""
+				choice Inner:
+					string
+					[metadata scheme]
+					int
+
+				choice Outer:
+					string
+					Inner
+				""",
+				"""
+				ERROR (null) 'Option 'string' and option 'string with scheme' included by 'Inner' are serialised with the same @type, so they cannot be told apart' at 10:2, length 6, on ChoiceOption
+				"""
+		);
+	}
+
+	@Test
+	public void testOwnOptionWithMetadataAndNestedOptionSharingABasicTypeIsAnError() {
+		assertIssues("""
+				choice Inner:
+					string
+					int
+
+				choice Outer:
+					string
+					[metadata scheme]
+					Inner
+				""",
+				"""
+				ERROR (null) 'Option 'string with scheme' and option 'string' included by 'Inner' are serialised with the same @type, so they cannot be told apart' at 9:2, length 25, on ChoiceOption
+				"""
+		);
+	}
+
+	@Test
+	public void testOwnOptionAndNestedReferenceOptionSharingADataTypeIsAnError() {
+		assertIssues("""
+				type Foo:
+					[metadata key]
+					a string (1..1)
+
+				choice InnerData:
+					Foo
+					[metadata reference]
+					int
+
+				choice OuterData:
+					Foo
+					InnerData
+				""",
+				"""
+				ERROR (null) 'Option 'Foo with key' and option 'Foo with key, reference' included by 'InnerData' are serialised with the same @type, so they cannot be told apart' at 14:2, length 3, on ChoiceOption
+				"""
+		);
+	}
+
+	@Test
+	public void testOwnOptionAndDeeplyNestedOptionSharingASerialisedTypeIsAnError() {
+		assertIssues("""
+				choice Deepest:
+					string
+					[metadata scheme]
+					int
+
+				choice Middle:
+					Deepest
+					boolean
+
+				choice Outer:
+					string
+					Middle
+				""",
+				"""
+				ERROR (null) 'Option 'string' and option 'string with scheme' included by 'Middle' are serialised with the same @type, so they cannot be told apart' at 14:2, length 6, on ChoiceOption
+				"""
+		);
+	}
+
+	@Test
+	public void testOwnOptionAliasAndNestedOptionOfTheAliasedBasicTypeDoNotClash() {
+		assertNoIssues("""
+				choice Inner:
+					string
+					[metadata scheme]
+					int
+
+				choice Outer:
+					MyString
+					Inner
+
+				typeAlias MyString: string
+				""");
+	}
+
+	@Test
 	void checkReferenceToFullyKeyedChoiceIsValid() {
 		assertNoIssues("""
 				type A:
